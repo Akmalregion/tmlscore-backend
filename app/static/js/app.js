@@ -127,7 +127,7 @@ function applyTheme(t) {
   const resolved = resolvedTheme(stored);
   document.documentElement.setAttribute('data-theme', resolved);
   const isLight = resolved === 'light';
-  ['theme-toggle', 'theme-toggle-auth'].forEach((id) => {
+  ['theme-toggle', 'theme-toggle-auth', 'theme-toggle-profile'].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.setAttribute('aria-checked', String(isLight));
@@ -1211,6 +1211,8 @@ function init() {
   if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
   const themeToggleAuth = $('#theme-toggle-auth');
   if (themeToggleAuth) themeToggleAuth.addEventListener('click', toggleTheme);
+  const themeToggleProfile = $('#theme-toggle-profile');
+  if (themeToggleProfile) themeToggleProfile.addEventListener('click', toggleTheme);
   $$('[data-theme-option]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.themeOption)));
 
   const btnSmsPreview = $('#btn-sms-preview');

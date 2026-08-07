@@ -180,8 +180,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
 .btn-icon:hover { color: var(--red); border-color: rgba(248,113,113,0.4); }
 
 /* ============ THEME TOGGLE (premium iOS-style switch) ============ */
-/* Dizayn: oq yumaloq outer border, pill track, #F5A300 orange active,
-   och kulrang inactive, oq circular thumb ichida sun/moon ikonlar.
+/* Dizayn: oq 2px yumaloq outer border, pill track.
+   Light rejim: #F5A300 orange track, thumb CHAPDA + orange sun.
+   Dark rejim:  #E5E7EB och kulrang track, thumb O'NGDA + gray moon.
    Theme logikasi o'zgarmagan — faqat tashqi ko'rinish. */
 .theme-toggle {
   position: relative;
@@ -190,7 +191,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
   padding: 0;
   border: 2px solid #ffffff;                /* oq rounded outer border */
   border-radius: 999px;                     /* pill */
-  background: #e6e9ef;                      /* inactive: och kulrang */
+  background: #e5e7eb;                      /* dark rejim: och kulrang */
   cursor: pointer;
   outline: none;
   -webkit-tap-highlight-color: transparent;
@@ -198,7 +199,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
   transition: background 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
 }
 .theme-toggle:hover:not(:disabled) {
-  background: #dce1e9;
+  background: #d9dee7;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.26), inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 .theme-toggle:hover:not(:disabled) .tt-thumb { transform: translateY(-50%) translateX(var(--tt-x)) scale(1.06); }
@@ -210,7 +211,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
 
 .tt-thumb {
   position: absolute; top: 50%; left: 2px;
-  --tt-x: 0px;                              /* OFF: chap tomonda */
+  --tt-x: 22px;                             /* dark rejim: o'ng tomonda */
   width: 24px; height: 24px;
   border-radius: 50%;
   background: #ffffff;
@@ -227,9 +228,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 .tt-ico-sun { color: #f5a300; opacity: 0; transform: rotate(-45deg) scale(0.6); }
-.tt-ico-moon { color: #94a3b8; opacity: 1; transform: rotate(0deg) scale(1); }
+.tt-ico-moon { color: #6b7280; opacity: 1; transform: rotate(0deg) scale(1); }
 
-/* ON (yorug' rejim) — #F5A300 orange active */
+/* LIGHT rejim — #F5A300 orange active, thumb chapda + orange sun */
 html[data-theme="light"] .theme-toggle {
   background: #f5a300;
   box-shadow: 0 4px 12px rgba(245, 163, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
@@ -238,7 +239,7 @@ html[data-theme="light"] .theme-toggle:hover:not(:disabled) {
   background: #fcb400;
   box-shadow: 0 5px 16px rgba(245, 163, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
 }
-html[data-theme="light"] .theme-toggle .tt-thumb { --tt-x: 22px; } /* ON: o'ng tomonda */
+html[data-theme="light"] .theme-toggle .tt-thumb { --tt-x: 0px; } /* light: chap tomonda */
 html[data-theme="light"] .theme-toggle .tt-ico-sun { opacity: 1; transform: rotate(0deg) scale(1); }
 html[data-theme="light"] .theme-toggle .tt-ico-moon { opacity: 0; transform: rotate(45deg) scale(0.6); }
 
@@ -593,22 +594,22 @@ html[data-theme="light"] .theme-opt.active { background: linear-gradient(135deg,
 .pill-bad { background: rgba(248,113,113,0.14); color: var(--red); }
 .btn-sm { padding: 6px 12px; font-size: 12.5px; }
 
-/* ============ THEME OPTIONS (profil) ============ */
-.theme-options { display: flex; gap: 8px; flex-wrap: wrap; }
-.theme-option {
-  flex: 1; min-width: 110px;
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 11px 10px; border-radius: 12px; cursor: pointer;
-  background: var(--surface-2); border: 1px solid var(--border);
+/* ============ THEME TOGGLE (profil) ============ */
+.theme-profile { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.theme-option-system {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px;
+  background: transparent; border: none; cursor: pointer;
   color: var(--muted); font-family: var(--font);
-  font-size: 13px; font-weight: 600;
-  transition: all 0.2s;
+  font-size: 12.5px; font-weight: 600;
+  transition: color 0.15s, background 0.15s;
 }
-.theme-option:hover { color: var(--text); border-color: var(--accent); }
-.theme-option.active {
-  background: var(--indigo-grad); color: #fff; border-color: transparent;
-  box-shadow: 0 4px 14px rgba(99,102,241,0.35);
-}
+.theme-option-system:hover { color: var(--text); background: rgba(245, 163, 0, 0.10); }
+.theme-option-system.active { color: #f5a300; background: rgba(245, 163, 0, 0.12); }
+.theme-option-system svg { width: 15px; height: 15px; }
+html[data-theme="light"] .theme-option-system { color: #64748b; }
+html[data-theme="light"] .theme-option-system:hover { color: #1e293b; background: rgba(245, 163, 0, 0.10); }
+html[data-theme="light"] .theme-option-system.active { color: #f5a300; background: rgba(245, 163, 0, 0.14); }
 
 /* ============ MODAL ============ */
 .modal-backdrop {
