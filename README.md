@@ -1,0 +1,319 @@
+# TMLScore
+
+AI-powered financial intelligence and credit scoring platform.
+
+> 📐 Architecture, module map and roadmap: see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
+## 🚀 Features
+
+- **Foundation** ✅
+  - Clean Architecture layers: API → Service → Repository → Models
+  - Typed configuration via `pydantic-settings` (`.env`)
+  - Structured JSON logging
+  - Redis client factory (rate limiting / caching / queues)
+  - Generic `BaseRepository` / `BaseService` patterns
+  - Docker + Docker Compose (PostgreSQL 16, Redis 7, API)
+  - Alembic schema for **14 tables**: users, transactions, categories,
+    credit_scores, loans, recommendations, uploaded_files, audit_logs,
+    sessions, refresh_tokens, ai_predictions, user_preferences, notifications,
+    ml_models
+- **User CRUD API** — create, read, update, partial-update and delete users
+  (**admin only** via `require_roles("admin")`)
+- **Authentication (full module)** ✅
+  - `POST /auth/register` → creates user + email-verification token
+  - `GET /auth/verify-email` → verifies the email
+  - `POST /auth/login` → returns **access + refresh token** pair
+  - `POST /auth/refresh` → **rotates** the refresh token (old one is revoked)
+  - `POST /auth/logout` / `POST /auth/logout-all` → revoke one / all sessions
+  - `GET /auth/me` (Bearer token required)
+  - `POST /auth/forgot-password` / `POST /auth/reset-password`
+  - **Refresh tokens** stored as SHA-256 hashes only, 30-day expiry
+  - **RBAC** — `require_roles("admin")` dependency + `/auth/admin/users` demo
+  - **Audit log** — register/login/refresh/logout/password events with IP & UA
+  - **Rate limiting** — Redis fixed-window limiter (per-IP and per-email),
+    fails open when Redis is down
+- **User module** ✅
+  - `GET/PATCH/DELETE /users/me` — read, update and deactivate your own profile
+  - `POST /users/me/change-password` — verifies the current password, sets the
+    new one and signs the user out of every device
+  - Avatar upload (JPEG / PNG / WebP, size-limited) served from `/uploads`
+  - Preferences `GET/PUT /users/me/preferences` — currency, language, theme,
+    email/SMS notifications, score-change alerts (auto-created with defaults)
+  - In-app notifications — list, unread count, mark one/all as read, delete one,
+    clear all
+  - Reusable `create_notification()` service helper for future modules
+    (credit score, loans, recommendations, ...)
+  - `/users` management CRUD is now **admin only**
+- **Transactions module** ✅
+  - `GET/POST /categories`, `GET/PATCH/DELETE /categories/{id}` — system +
+    user-defined categories; **system categories are read-only** (403 on edit),
+    ownership-scoped (foreign rows are invisible → 404)
+  - **Seed migration** ships 15 platform categories (5 income / 10 expense)
+  - `GET/POST /transactions`, `GET/PATCH/DELETE /transactions/{id}` with
+    `transaction_type` (income|expense), `currency` (default UZS), `source`
+    (manual|csv), optional `category_id` / merchant / description
+  - `GET /transactions/summary` — total income, total expense, net, count
+  - Search (`?search=`), type filter, date-range filter, sort
+    (`sort_by` + `order`), skip/limit pagination
+  - Ownership-scoped everywhere: a user can never read or touch another
+    user's transactions
+- **CSV import module** ✅
+  - `POST /imports/csv` — multipart upload of a `.csv` file with rows for
+    `date, amount, type` (plus optional `merchant`, `category`, `description`)
+  - Header aliases (`sana/summa/tur/...`), date formats, thousands separators
+    and `credit`/`debit` type synonyms are accepted; invalid rows are reported
+    individually with their file line number
+  - **De-duplication**: a canonical SHA-256 hash `(user, date, amount,
+    merchant)` skips rows that already exist (manual or previously imported);
+    a partial unique index enforces it at the database level
+  - Unknown category names are auto-created as user categories; system
+    categories are reused when the name matches
+  - `GET /imports` / `GET /imports/{id}` — import history (counts, status,
+    per-row errors), ownership-scoped
+  - `GET /imports/template` — downloadable CSV template
+  - File metadata is recorded in `uploaded_files` (pending → completed/failed)
+- **Dashboard module** ✅
+  - `GET /dashboard/summary` — total income/expense/net, transaction count and a
+    **savings rate** (net ÷ income, null when there is no income)
+  - `GET /dashboard/monthly` — continuous **zero-filled** monthly series
+    (income/expense/net per month), defaults to the last 12 months
+  - `GET /dashboard/categories` — per-category totals with **percentage shares**
+    for income or expense; resolves via `category_id` (with category table
+    fallback to the legacy label, else "Uncategorized")
+  - All endpoints accept `date_from`/`date_to` ranges and are ownership-scoped
+- **Credit score module** ✅
+  - `POST /credit-scores/recalculate` — computes a fresh **300–850 score** from
+    transaction + profile data and stores a history snapshot
+  - `GET /credit-scores/me` — latest snapshot (404 before the first recalculation)
+  - `GET /credit-scores/history` — paginated score history (newest first) for trends
+  - **Transparent rule engine** (`rule-v1`): six weighted factors — income
+    stability, savings rate, payment discipline, data depth, account maturity
+    and profile reliability — with `risk_level` (`low`/`medium`/`high`/`very_high`)
+    and human-readable `explanation_points`
+- **Recommendation module** ✅
+  - `POST /recommendations/generate` — (re)generates personalized advice from
+    the current score metrics; replaces stale open advice, keeps applied ones,
+    and pushes an in-app notification per recommendation
+  - `GET /recommendations` — list (open by default) with `recommendation_type`,
+    `priority` and `include_applied` filters, skip/limit pagination
+  - `GET /recommendations/{id}` / `PATCH /recommendations/{id}` — read one,
+    mark as read / applied
+  - `GET /recommendations/score-forecast` — honest **"what-if" simulation** of
+    the 300–850 score after following the advice, with per-factor upside
+  - Every recommendation carries `potential_impact` (monthly, in the user's
+    currency) and `estimated_score_improvement` derived from the *same* six
+    weighted factors as the credit score engine
+- **ML pipeline** ✅
+  - `POST /ml/train?model_type=...` (**admin**) — trains a model on the rule
+    engine's `low` risk band from a **shared 13-feature vector** built from the
+    Step 7 score metrics; `model_type` selects the backend (`lightgbm` default,
+    `xgboost`, `catboost`, `gradient_boosting`, or the always-available
+    `scorecard_lr`), returns evaluation metrics (accuracy, precision, recall,
+    F1, ROC-AUC), feature importances, **KS + decile population table**,
+    **IV/Gini screening**, and **VIF collinearity** diagnostics
+  - **Interpretable scorecard** (`scorecard_lr`) — `scorecardpy`/`toad`
+    methodology reimplemented as pure numpy (no new dependencies): monotonic
+    **WOE binning** with explicit missing-value bins, a logistic model on the
+    WOE matrix, and the classic `score = offset + factor·log(odds)` scaling
+    onto the 300–850 band; `POST /ml/predict` then returns a per-feature
+    **"why this score" breakdown** (`scorecard_points`: constant + attribute
+    per feature)
+  - **PSI drift monitoring** — every training run stores the training-time
+    score distribution; `GET /ml/drift` (**admin**) re-scores the live
+    population and reports the Population Stability Index (`good` < 0.1,
+    `monitor` 0.1–0.25, `action` ≥ 0.25) plus per-band shifts
+  - **Append-only model versioning** — every run registers a new version
+    (`ml-v1`, `ml-v2`, ...) in the `ml_models` registry with its artifact,
+    metrics and trained-at timestamp (`GET /ml/models`, `GET /ml/models/{version}`)
+  - `POST /ml/predict` — risk prediction for the current user with the latest
+    model, stored in `ai_predictions` (`good` / `attention` + confidence %)
+  - `GET /ml/predictions` / `GET /ml/predictions/{id}` — prediction history,
+    ownership-scoped; 409 until a model has been trained
+  - Surrogate labels come from the transparent rule engine until real
+    default/repayment data is available; swapping the label later requires no
+    pipeline changes
+- **Password hashing** with Argon2 (`pwdlib`)
+- **Database migrations** via Alembic (additive & introspection-guarded — safe on populated DBs)
+- **Health check** endpoint with correct 503 status when DB is down
+
+## 🛠 Tech Stack
+
+- Python 3.13+ (3.14 target in Docker)
+- FastAPI · Pydantic v2 · pydantic-settings
+- SQLAlchemy 2.0 · Alembic · PostgreSQL · Redis
+- JWT (`python-jose`) · Argon2 (`pwdlib`)
+- Scikit-learn / XGBoost / LightGBM / CatBoost (ML pipeline — `[ml]` extra)
+- pytest (unit tests)
+
+## 📦 Local setup
+
+```bash
+# 1. Create virtual environment and install dependencies
+python -m venv venv
+venv\Scripts\activate           # Windows
+pip install -r requirements.txt
+
+# 2. Configure environment
+copy .env.example .env          # then fill in DATABASE_URL, SECRET_KEY, ...
+
+# 3. Run database migrations
+alembic upgrade head
+
+# 4. Start the API
+uvicorn app.main:app --reload
+```
+
+## 🐳 Docker setup
+
+```bash
+docker compose up --build
+```
+
+Starts PostgreSQL 16, Redis 7 and the API (migrations run automatically on startup).
+API: `http://localhost:8000` · Docs: `http://localhost:8000/docs`.
+
+> **ML artifacts persistence:** trained models are stored under
+> `ml_artifacts/` (host) / `/app/ml_artifacts` (container). Docker Compose
+> mounts the `ml_artifacts_data` volume there, so models survive
+> `docker compose down`. Cross-platform note: artifact paths are stored in
+> POSIX form, and legacy Windows-trained registry rows are normalized on load.
+
+> **Docker + local PostgreSQL:** if a local PostgreSQL already listens on 5432,
+> set `POSTGRES_HOST_PORT=5433` in `.env` so the Docker DB binds 5433 instead.
+> To seed the demo dataset into the dockerized database, run the seed with the
+> container's connection string:
+> ```powershell
+> $env:DATABASE_URL='postgresql+psycopg://tmlscore:tmlscore@localhost:5433/tmlscore'
+> python scripts/seed_demo.py
+> ```
+
+## 🚀 Quick demo (3 minutes)
+
+1. Start the API (see Local setup / Docker above).
+2. Seed realistic demo data (19 users with 6 months of transactions, scores,
+   and one admin account):
+
+   ```powershell
+   $env:PYTHONPATH='.'
+   python scripts/seed_demo.py
+   ```
+
+   Every seeded account uses the password **`Demo1234!`**:
+   - **Admin:** `aziz.karimov@demo.uz` — can train models
+   - **Low risk:** `dilnoza.rahimova@demo.uz` — score ~820
+   - **High risk:** `otabek.ismoilov@demo.uz` — score ~496, gets advice
+
+3. **Open the web dashboard** — `http://localhost:8000/` (FastAPI serves the
+   single-page UI at the root). Login page has **one-click demo chips**
+   (Admin / Low risk / High risk) that pre-fill the credentials above, so the
+   full flow takes seconds: login → view score gauge + charts → generate
+   recommendations → admin trains a model in **AI tahlil** → hit **Bashorat
+   qilish** for the ML risk forecast.
+
+4. Try the same flow via the interactive docs (`http://localhost:8000/docs`):
+
+   | Step | Call |
+   |------|------|
+   | Login | `POST /auth/login` → copy `access_token`, click **Authorize** |
+   | My score | `POST /credit-scores/recalculate`, then `GET /credit-scores/me` |
+   | Train a model | `POST /ml/train` (admin) — defaults to **LightGBM** |
+   | Pick a backend | `POST /ml/train?model_type=xgboost` (also `catboost`/`gradient_boosting`/`scorecard_lr`) |
+   | AI prediction | `POST /ml/predict` → `good`/`attention` + confidence % (scorecard breakdown for `scorecard_lr`) |
+   | Advice | `POST /recommendations/generate`, then `GET /recommendations` |
+   | Drift check | `GET /ml/drift` (admin) → PSI of the live population vs training |
+
+
+5. Promote any existing user to admin with `python scripts/promote_admin.py <email-or-id>`.
+
+## 🧪 Tests
+
+```bash
+pytest tests -v
+```
+
+## 📡 Main endpoints
+
+| Method | Path                     | Description                                   |
+|--------|--------------------------|-----------------------------------------------|
+| GET    | `/health`                | DB connectivity check                         |
+| GET    | `/users`                 | List users (`skip`/`limit`) — **admin only**  |
+| POST   | `/users/`                | Create user — **admin only**                  |
+| GET    | `/users/{id}`            | Get user by id — **admin only**               |
+| PUT    | `/users/{id}`            | Full replace user — **admin only**            |
+| PATCH  | `/users/{id}`            | Partial update user — **admin only**          |
+| DELETE | `/users/{id}`            | Delete user — **admin only**                  |
+| GET    | `/users/me`              | My profile                                    |
+| PATCH  | `/users/me`              | Update my profile                             |
+| DELETE | `/users/me`              | Deactivate my account                         |
+| POST   | `/users/me/change-password` | Change my password (signs out all devices) |
+| POST   | `/users/me/avatar`       | Upload my avatar (JPEG/PNG/WebP)              |
+| DELETE | `/users/me/avatar`       | Delete my avatar                              |
+| GET    | `/users/me/preferences`  | Read my preferences (auto-created)            |
+| PUT    | `/users/me/preferences`  | Update my preferences                         |
+| GET    | `/users/me/notifications`| List my notifications                         |
+| GET    | `/users/me/notifications/unread-count` | Unread notification count         |
+| GET    | `/users/me/notifications/{id}` | Get one notification                   |
+| PATCH  | `/users/me/notifications/read-all` | Mark all my notifications read      |
+| PATCH  | `/users/me/notifications/{id}/read` | Mark one notification read       |
+| DELETE | `/users/me/notifications` | Delete all my notifications                  |
+| DELETE | `/users/me/notifications/{id}` | Delete one notification                |
+| POST   | `/auth/register`         | Register + get email-verification token       |
+| GET    | `/auth/verify-email`     | Verify email (`?token=...`)                   |
+| POST   | `/auth/login`            | Login → access + refresh token                |
+| POST   | `/auth/refresh`          | Rotate refresh token → new token pair         |
+| POST   | `/auth/logout`           | Revoke a refresh token / session              |
+| POST   | `/auth/logout-all`       | Revoke all of the user's sessions             |
+| GET    | `/auth/me`               | Current user profile (auth)                   |
+| POST   | `/auth/forgot-password`  | Request a password-reset token                |
+| POST   | `/auth/reset-password`   | Set a new password with the reset token       |
+| GET    | `/auth/admin/users`      | List all users — **admin only**               |
+| GET    | `/categories`            | List system + my categories (`category_type`) |
+| POST   | `/categories`            | Create my category                            |
+| GET    | `/categories/{id}`       | Get one category (system or mine)             |
+| PATCH  | `/categories/{id}`       | Update my category (system → 403)             |
+| DELETE | `/categories/{id}`       | Delete my category (system → 403)             |
+| GET    | `/transactions`          | List my transactions (search/filter/sort)     |
+| POST   | `/transactions`          | Create a transaction                          |
+| GET    | `/transactions/summary`  | Income/expense/net totals                     |
+| GET    | `/transactions/{id}`     | Get one of my transactions                    |
+| PATCH  | `/transactions/{id}`     | Update one of my transactions                 |
+| DELETE | `/transactions/{id}`     | Delete one of my transactions                 |
+| POST   | `/imports/csv`           | Import transactions from a CSV file           |
+| GET    | `/imports`               | List my CSV import history                    |
+| GET    | `/imports/{id}`          | Get one import's metadata                     |
+| GET    | `/imports/template`      | Download a CSV template                       |
+| GET    | `/dashboard/summary`     | Totals + savings rate (optional date range)   |
+| GET    | `/dashboard/monthly`     | Zero-filled monthly income/expense series     |
+| GET    | `/dashboard/categories`  | Category breakdown with percentage shares     |
+| POST   | `/credit-scores/recalculate` | Compute a fresh 300–850 score snapshot    |
+| GET    | `/credit-scores/me`          | Latest score snapshot (404 until first run) |
+| GET    | `/credit-scores/history`     | Paginated score history (newest first)      |
+| POST   | `/recommendations/generate`  | (Re)generate personalized advice + notify   |
+| GET    | `/recommendations`           | List my recommendations (type/priority)     |
+| GET    | `/recommendations/{id}`      | Get one recommendation                      |
+| PATCH  | `/recommendations/{id}`      | Mark a recommendation read / applied       |
+| GET    | `/recommendations/score-forecast` | Simulated score after following advice |
+| POST   | `/ml/train`                  | Train & register a new model — **admin** (`?model_type=lightgbm\|xgboost\|catboost\|gradient_boosting\|scorecard_lr`) |
+| GET    | `/ml/models`                 | List registered model versions — **admin** |
+| GET    | `/ml/models/{version}`       | One model version's details — **admin** |
+| POST   | `/ml/predict`                | Risk prediction with the latest model (+ `scorecard_points` for scorecard_lr) |
+| GET    | `/ml/predictions`            | My prediction history (newest first) |
+| GET    | `/ml/predictions/{id}`       | One of my predictions |
+| GET    | `/ml/drift`                  | PSI drift report of the live population — **admin** (`?version=` optional) |
+
+Interactive docs are available at `http://localhost:8000/docs`.
+
+## Status
+
+🚧 In Development — Step 1 (Foundation) ✅, Step 2 (Auth module) ✅, Step 3
+(User module — profile, avatar, preferences, notifications) ✅, Step 4
+(Transactions module — categories, CRUD, filters, summary) ✅, Step 5
+(CSV import — upload, validate, parse, de-duplicate) ✅, Step 6
+(Dashboard — summary, monthly analytics, category breakdown) ✅, Step 7
+(Credit score engine — 300–850 score + risk explanation) ✅, Step 8
+(Recommendation engine — personalized advice + score improvement forecast) ✅
+and Step 9 (ML pipeline — feature engineering, training, evaluation, model
+versioning) ✅ complete. Step 10 (tests, docs, deployment) in progress —
+full test suite passing, quick-start demo + seed scripts added, Docker image
+pinned to the tested Python 3.13 runtime.
+

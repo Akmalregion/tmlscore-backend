@@ -1,0 +1,62 @@
+# =============================================================
+# TMLScore — pyproject.toml
+# Canonical source of truth for project metadata and dependencies.
+# requirements.txt is generated from this file for Docker / pip -r.
+# =============================================================
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tmlscore"
+version = "0.1.0"
+description = "AI-powered financial intelligence and credit scoring platform"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "Proprietary" }
+authors = [{ name = "TMLScore" }]
+keywords = ["fintech", "credit-score", "fastapi", "machine-learning"]
+
+dependencies = [
+    "alembic==1.18.5",
+    "fastapi==0.138.2",
+    "pydantic==2.13.4",
+    "pydantic-settings==2.14.2",
+    "pwdlib[argon2]==0.3.0",
+    "psycopg[binary]==3.3.4",
+    "python-dotenv==1.2.2",
+    "python-jose[cryptography]==3.5.0",
+    "python-multipart==0.0.32",
+    "redis==5.3.1",
+    "SQLAlchemy==2.0.51",
+    "uvicorn[standard]==0.49.0",
+    # Telegram Bot (Admin monitoring & alerts)
+    # NOTE: 3.13.1 pins pydantic<2.10 and breaks resolution with pydantic==2.13.4;
+    # 3.30.0 allows pydantic<2.14,>=2.4.1 (keeps the pinned pydantic 2.13.4).
+    "aiogram==3.30.0",
+    "apscheduler==3.11.0",
+]
+
+# Heavy / optional stacks are kept in extras so the base runtime
+# image stays small and ML deps can evolve independently.
+[project.optional-dependencies]
+ml = [
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "scikit-learn==1.9.0",
+    "xgboost>=3.0",
+    "lightgbm>=4.6",
+    "catboost>=1.2.7",
+]
+dev = [
+    "httpx==0.28.1",
+    "pytest==9.1.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

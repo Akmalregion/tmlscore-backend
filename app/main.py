@@ -1,14 +1,123 @@
-from fastapi import FastAPI
+"""TMLScore API entrypoint."""
+
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from sqlalchemy import text
+
+from app.api.categories import router as categories_router
+from app.api.credit_scores import router as credit_scores_router
+from app.api.dashboard import router as dashboard_router
+from app.api.debts import router as debts_router
+from app.api.imports import router as imports_router
+from app.api.ml import router as ml_router
+from app.api.profile import router as profile_router
+from app.api.recommendations import router as recommendations_router
+from app.api.savings import router as savings_router
+from app.api.sms import router as sms_router
+from app.api.transactions import router as transactions_router
+from app.api.users import router as users_router
+from app.api.zakat import router as zakat_router
+from app.auth.router import router as auth_router
+from app.core.config import settings
+from app.core.logging import setup_logging
+from app.db.database import engine
+from app.telegram_bot.main import start_bot, stop_bot
+
+# Structured JSON logging must be configured before anything logs.
+setup_logging()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan: startup and shutdown events."""
+    # Startup
+    import asyncio
+    asyncio.create_task(start_bot())
+    yield
+    # Shutdown
+    await stop_bot()
+
 
 app = FastAPI(
-    title="TMLScore API",
-    description="AI-powered Credit Scoring Platform",
-    version="1.0.0"
+    title=settings.APP_NAME,
+    version="1.0.0",
+    debug=settings.DEBUG,
+    lifespan=lifespan,
 )
 
-@app.get("/")
-def root():
-    return {
-        "status": "success",
-        "message": "Welcome to TMLScore API"
-    }
+class NoCacheStaticMiddleware(BaseHTTPMiddleware):
+    """Keep frontend assets fresh: browser must revalidate /static, /uploads and /.
+
+    Without this, users could keep seeing stale CSS/JS after a deploy. Combined
+    with ETag/Last-Modified this gives cheap 304s when nothing changed and
+    instant propagation when files are updated.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/static/") or path.startswith("/uploads/") or path == "/":
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
+# CORS: allow only explicitly configured origins (frontend later).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.add_middleware(NoCacheStaticMiddleware)
+
+# The profile router must be registered before the admin /users router so that
+# /users/me is not captured by the /users/{user_id} path parameter.
+app.include_router(profile_router)
+app.include_router(users_router)
+app.include_router(auth_router)
+app.include_router(categories_router)
+app.include_router(transactions_router)
+app.include_router(imports_router)
+app.include_router(dashboard_router)
+app.include_router(credit_scores_router)
+app.include_router(recommendations_router)
+app.include_router(debts_router)
+app.include_router(savings_router)
+app.include_router(sms_router)
+app.include_router(zakat_router)
+app.include_router(ml_router)
+
+# Serve uploaded files (avatars, CSV imports, ...) as static content.
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+
+# Single-page web dashboard (login, score gauge, transactions, ML, ...).
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    """Serve the single-page dashboard."""
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/health")
+def health(response: Response):
+    """Health check endpoint; returns 503 when the database is unreachable."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "connected"}
+    except Exception as e:  # noqa: BLE001 - health probe must never raise
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "unavailable", "database": "disconnected", "error": str(e)}
+

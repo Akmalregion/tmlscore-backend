@@ -1,0 +1,64 @@
+# =============================================================
+# TMLScore — local / production stack
+#   docker compose up --build
+# Services: PostgreSQL 16, Redis 7, API
+# =============================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tmlscore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tmlscore}
+      POSTGRES_DB: ${POSTGRES_DB:-tmlscore}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tmlscore} -d ${POSTGRES_DB:-tmlscore}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tmlscore}:${POSTGRES_PASSWORD:-tmlscore}@db:5432/${POSTGRES_DB:-tmlscore}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads_data:/app/uploads
+      # Persist trained ML artifacts across container recreations
+      # (container-local files are lost on `docker compose down` otherwise).
+      - ml_artifacts_data:/app/ml_artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:
+  ml_artifacts_data:

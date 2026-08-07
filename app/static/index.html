@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>TMLScore — Kredit skoring platformasi</title>
+<script>
+  /* Kun/tun rejimini miltillashsiz darhol qo'llash (FOUC oldini oladi) */
+  (function () {
+    try {
+      var t = localStorage.getItem('tml_theme') || 'system';
+      if (t === 'system') {
+        t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css?v=6">
+</head>
+<body>
+
+<!-- ==================== AUTH VIEW ==================== -->
+<div id="view-auth" class="auth-wrap">
+  <div class="auth-brand">
+    <div class="auth-logo">
+      <span class="logo-mark">T</span>
+      <span class="logo-text">TML<span>Score</span></span>
+    </div>
+    <h1>Moliyaviy aql va<br>kredit skoring platformasi</h1>
+    <p>Bank darajasidagi tahlil — daromad/chiqim monitoringi, 300–850 kredit ball, AI bashoratlari va shaxsiy moliyaviy tavsiyalar bir joyda.</p>
+    <ul class="auth-features">
+      <li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg> Shaffof, tushuntiriladigan kredit ball</li>
+      <li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.4 5.2l-1.6 1.7a2 2 0 0 1-1.5.7H9.5a2 2 0 0 1-1.5-.7l-1.6-1.7C5.2 12.9 4 11.4 4 9a7 7 0 0 1 8-6.9z"/><path d="M9 21h6"/></svg> LightGBM, XGBoost, CatBoost ML bashorat</li>
+      <li><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg> Xavfsiz auth: JWT + refresh token, RBAC</li>
+    </ul>
+    <div class="auth-brand-footer">TMLScore v1.0 · Fintech demo platformasi</div>
+  </div>
+
+  <div class="auth-panel">
+    <button type="button" id="theme-toggle-auth" class="theme-toggle theme-toggle-auth" role="switch" aria-checked="false" aria-label="Kun rejimiga o'tish" title="Kun rejimiga o'tish">
+      <span class="tt-thumb">
+        <svg class="tt-ico tt-ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="tt-ico tt-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </span>
+    </button>
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button type="button" class="tab active" data-auth-tab="login">Kirish</button>
+        <button type="button" class="tab" data-auth-tab="register">Ro'yxatdan o'tish</button>
+      </div>
+
+      <!-- LOGIN -->
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="form-title">
+          <h2>Xush kelibsiz! 👋</h2>
+          <p>Hisobingizga kiring va moliyaviy ko'rsatkichlaringizni ko'ring</p>
+        </div>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" name="email" placeholder="siz@misol.uz" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Parol</label>
+          <input id="login-password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-btn">Kirish</button>
+        <div class="demo-hint">
+          <p class="demo-hint-title">✨ Demo hisoblar (parol: <b>Demo1234!</b>)</p>
+          <div class="demo-btns">
+            <button type="button" class="chip chip-admin" data-demo="aziz.karimov@demo.uz">Admin</button>
+            <button type="button" class="chip chip-low" data-demo="dilnoza.rahimova@demo.uz">Low risk</button>
+            <button type="button" class="chip chip-high" data-demo="otabek.ismoilov@demo.uz">High risk</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- REGISTER -->
+      <form id="register-form" class="auth-form hidden" novalidate>
+        <div class="form-title">
+          <h2>Hisob yaratish</h2>
+          <p>Bir necha soniyada ro'yxatdan o'ting — platforma to'liq ochiladi</p>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Ism</label>
+            <input type="text" name="first_name" placeholder="Aziz" required>
+          </div>
+          <div class="field">
+            <label>Familiya</label>
+            <input type="text" name="last_name" placeholder="Karimov" required>
+          </div>
+        </div>
+        <div class="field">
+          <label>Email</label>
+          <input type="email" name="email" placeholder="siz@misol.uz" required>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Telefon</label>
+            <input type="tel" name="phone" placeholder="+998 90 123 45 67" required>
+          </div>
+          <div class="field">
+            <label>Tug'ilgan sana</label>
+            <input type="date" name="birth_date" required>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Pasport raqami</label>
+            <input type="text" name="passport_number" placeholder="AA1234567" required>
+          </div>
+          <div class="field">
+            <label>Oylik daromad (so'm)</label>
+            <input type="number" name="monthly_income" min="0" step="1000" placeholder="5000000" required>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Ish holati</label>
+            <select name="employment_status" required>
+              <option value="">Tanlang...</option>
+              <option value="employed">Ish bilan band</option>
+              <option value="self_employed">Tadbirkor / o'z biznesi</option>
+              <option value="student">Talaba</option>
+              <option value="unemployed">Ishsiz</option>
+              <option value="retired">Nafaqada</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Parol (kamida 8 belgi)</label>
+            <input type="password" name="password" minlength="8" placeholder="••••••••" required>
+          </div>
+        </div>
+        <div class="field">
+          <label>Parolni tasdiqlang</label>
+          <input type="password" name="password2" minlength="8" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="register-btn">Ro'yxatdan o'tish</button>
+        <p class="auth-note">Ro'yxatdan o'tish orqali xizmat shartlariga rozilik bildirasiz.</p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== APP SHELL ==================== -->
+<div id="view-shell" class="shell hidden">
+  <aside class="sidebar">
+    <div class="auth-logo sidebar-logo">
+      <span class="logo-mark">T</span>
+      <span class="logo-text">TML<span>Score</span></span>
+    </div>
+    <nav class="nav">
+      <a href="#" class="nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>Bosh sahifa</span>
+      </a>
+      <a href="#" class="nav-item" data-view="score">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 3.3a7 7 0 0 1 3 5.7V14a8 8 0 0 1-4.2 7L12 22l-1.8-1A8 8 0 0 1 6 14v-3a7 7 0 0 1 3-5.7L12 2z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>Kredit ball</span>
+      </a>
+      <a href="#" class="nav-item" data-view="transactions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11"/><path d="M21 7l-3-3"/><path d="M21 7l-3 3"/><path d="M3 17h11"/><path d="M21 17l-3-3"/><path d="M21 17l-3 3"/></svg>
+        <span>Tranzaksiyalar</span>
+      </a>
+      <a href="#" class="nav-item" data-view="debts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M12 12v4"/><path d="M10 14h4"/></svg>
+        <span>Qarzlar</span>
+      </a>
+      <a href="#" class="nav-item" data-view="savings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
+        <span>Jamg'arma</span>
+      </a>
+      <a href="#" class="nav-item" data-view="sms">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+        <span>SMS Import</span>
+      </a>
+      <a href="#" class="nav-item" data-view="zakat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>Zakot</span>
+      </a>
+      <a href="#" class="nav-item" data-view="recommendations">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6 .9-4.3 4.2 1 6L12 17l-5.4 2.7 1-6L3.3 9.5l6-.9L12 3z"/></svg>
+        <span>Tavsiyalar</span>
+      </a>
+      <a href="#" class="nav-item" data-view="ml">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.4 5.2l-1.6 1.7a2 2 0 0 1-1.5.7H9.5a2 2 0 0 1-1.5-.7l-1.6-1.7C5.2 12.9 4 11.4 4 9a7 7 0 0 1 8-6.9z"/><path d="M9 21h6"/><path d="M12 15v-2"/><circle cx="12" cy="9" r="1"/></svg>
+        <span>AI tahlil</span>
+      </a>
+      <a href="#" class="nav-item" data-view="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Profil</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="dot"></span> API online
+      <div class="sidebar-version">v1.0.0 · demo</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2 id="page-title">Bosh sahifa</h2>
+      <div class="top-actions">
+        <button type="button" id="theme-toggle" class="theme-toggle" role="switch" aria-checked="false" aria-label="Kun rejimiga o'tish" title="Kun rejimiga o'tish">
+          <span class="tt-thumb">
+            <svg class="tt-ico tt-ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="tt-ico tt-ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </span>
+        </button>
+        <div class="theme-switch lang-switch" role="group" aria-label="Til">
+          <button type="button" class="theme-opt lang-opt" data-lang-option="uz" title="O'zbekcha">
+            <span>🇺🇿 UZ</span>
+          </button>
+          <button type="button" class="theme-opt lang-opt" data-lang-option="ru" title="Русский">
+            <span>🇷🇺 RU</span>
+          </button>
+          <button type="button" class="theme-opt lang-opt" data-lang-option="en" title="English">
+            <span>🇬🇧 EN</span>
+          </button>
+        </div>
+        <span class="role-badge" id="role-badge">user</span>
+        <div class="user-chip" id="user-chip">
+          <span class="avatar" id="user-avatar">AK</span>
+          <span class="user-name" id="user-name">Aziz Karimov</span>
+        </div>
+        <button class="btn-icon" id="logout-btn" title="Chiqish">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="view-content">
+
+      <!-- ============ DASHBOARD ============ -->
+      <section id="view-dashboard" class="view">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon stat-icon-net">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
+            <div class="stat-meta">
+              <span class="stat-label">Sof balans</span>
+              <span class="stat-value" id="stat-net">—</span>
+              <span class="stat-sub" id="stat-net-sub">6 oylik</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-icon-income">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+            </div>
+            <div class="stat-meta">
+              <span class="stat-label">Kirim</span>
+              <span class="stat-value" id="stat-income">—</span>
+              <span class="stat-sub" id="stat-income-sub">jami</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-icon-expense">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+            </div>
+            <div class="stat-meta">
+              <span class="stat-label">Chiqim</span>
+              <span class="stat-value" id="stat-expense">—</span>
+              <span class="stat-sub" id="stat-expense-sub">jami</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-icon-savings">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9"/><path d="M12 17a5 5 0 1 1 5-5"/><circle cx="12" cy="12" r="1"/></svg>
+            </div>
+            <div class="stat-meta">
+              <span class="stat-label">Tejamkorlik</span>
+              <span class="stat-value" id="stat-savings">—</span>
+              <span class="stat-sub" id="stat-savings-sub">daromaddan</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card score-card">
+            <div class="score-hero">
+              <div class="gauge-wrap">
+                <svg class="gauge" viewBox="0 0 200 118">
+                  <path class="gauge-bg" d="M 20 108 A 80 80 0 0 1 180 108"/>
+                  <path class="gauge-fill" id="gauge-fill" d="M 20 108 A 80 80 0 0 1 180 108"/>
+                  <text x="100" y="76" class="gauge-score" id="gauge-score">—</text>
+                  <text x="100" y="96" class="gauge-label">kredit ball</text>
+                </svg>
+              </div>
+              <div class="score-meta">
+                <span class="risk-badge risk-none" id="score-risk">n/a</span>
+                <h3>Kredit ball</h3>
+                <p class="score-model" id="score-model">—</p>
+                <button class="btn btn-ghost" id="btn-recalc">Yangilash</button>
+              </div>
+            </div>
+            <div class="explanation hidden" id="score-explanation"></div>
+          </div>
+
+          <div class="card ai-card">
+            <h3>🤖 AI risk bashorati</h3>
+            <p class="ai-desc">Eng so'nggi ML model sizning hozirgi profil bo'yicha kredit riskingizni baholaydi va natijani tarixda saqlaydi.</p>
+            <div class="ai-result" id="ai-result">
+              <div class="ai-placeholder">Hali bashorat qilinmagan</div>
+            </div>
+            <button class="btn btn-primary btn-block" id="btn-predict">Bashorat qilish</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>📈 Oylik dinamika</h3>
+            <div class="chart-wrap"><canvas id="chart-monthly"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>🥧 Kategoriyalar bo'yicha chiqim</h3>
+            <div class="chart-wrap"><canvas id="chart-categories"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>🧾 So'nggi tranzaksiyalar</h3>
+            <div id="mini-transactions" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>💡 Moliyaviy tavsiyalar</h3>
+            <div id="mini-recommendations" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SCORE ============ -->
+      <section id="view-score" class="view hidden">
+        <div class="card">
+          <div class="score-hero score-hero-lg">
+            <div class="gauge-wrap">
+              <svg class="gauge gauge-lg" viewBox="0 0 200 118">
+                <path class="gauge-bg" d="M 20 108 A 80 80 0 0 1 180 108"/>
+                <path class="gauge-fill" id="gauge-fill-lg" d="M 20 108 A 80 80 0 0 1 180 108"/>
+                <text x="100" y="76" class="gauge-score" id="gauge-score-lg">—</text>
+                <text x="100" y="96" class="gauge-label">kredit ball</text>
+              </svg>
+            </div>
+            <div class="score-meta">
+              <span class="risk-badge risk-none" id="score-risk-lg">n/a</span>
+              <h3>Kredit ballingiz</h3>
+              <p class="score-model" id="score-model-lg">—</p>
+              <button class="btn btn-primary" id="btn-recalc-lg">Ballni yangilash</button>
+            </div>
+          </div>
+          <div class="explanation hidden" id="score-explanation-lg"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>📉 Ball tarixi</h3>
+            <div class="chart-wrap"><canvas id="chart-history"></canvas></div>
+            <div id="history-empty" class="empty-state hidden">Tarix hali bo'sh — avval ballni hisoblang.</div>
+          </div>
+          <div class="card">
+            <h3>🔮 "Agar ... bo'lsa" bashorati</h3>
+            <div id="forecast-box" class="forecast-box">
+              <div class="ai-placeholder">Tavsiyalarni yaratgach, ballingiz qanday o'sishini bu yerda ko'rasiz.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>🧩 Ball faktorlari</h3>
+            <p class="ai-desc">Ballingiz qanday shakllanganini ko'ring — har bir faktor qancha ball qo'shayotgani va yanada oshirish imkoniyati.</p>
+            <div id="factors-list" class="factors-list">
+              <div class="ai-placeholder">Faktorlar yuklanmoqda...</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>🎛️ "Agar ... bo'lsa" simulyatori</h3>
+            <p class="ai-desc">Ko'rsatkichlarni o'zgartiring va ballingiz qanday o'zgarishini jonli ko'ring.</p>
+            <div id="sim-controls" class="sim-controls">
+              <div class="ai-placeholder">Simulyator yuklanmoqda...</div>
+            </div>
+            <div id="sim-result" class="sim-result hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ TRANSACTIONS ============ -->
+      <section id="view-transactions" class="view hidden">
+        <div class="card toolbar-card">
+          <div class="toolbar">
+            <select id="tx-type-filter" class="select">
+              <option value="">Barcha turlar</option>
+              <option value="income">Kirim</option>
+              <option value="expense">Chiqim</option>
+            </select>
+            <input type="search" id="tx-search" class="input" placeholder="Qidirish: merchant, kategoriya, izoh...">
+            <button class="btn btn-primary" id="btn-add-tx">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              Yangi tranzaksiya
+            </button>
+          </div>
+        </div>
+        <div class="card">
+          <div id="transactions-list" class="tx-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ DEBTS ============ -->
+      <section id="view-debts" class="view hidden">
+        <div class="card toolbar-card">
+          <div class="toolbar">
+            <select id="debt-direction-filter" class="select">
+              <option value="">Barcha qarzlar</option>
+              <option value="borrowed">Men olgan qarzlar</option>
+              <option value="lent">Men bergan qarzlar</option>
+            </select>
+            <select id="debt-status-filter" class="select">
+              <option value="">Barcha holatlar</option>
+              <option value="active">Faol</option>
+              <option value="paid">To'liq to'langan</option>
+              <option value="overdue">Muddati o'tgan</option>
+            </select>
+            <button class="btn btn-primary" id="btn-add-debt">+ Yangi qarz</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>📊 Qarzlar umumiy holati</h3>
+            <div id="debts-summary-box" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>📋 Qarzlar ro'yxati</h3>
+            <div id="debts-list" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SAVINGS / CREDIT BUILDER ============ -->
+      <section id="view-savings" class="view hidden">
+        <div class="card reco-hero">
+          <div class="reco-hero-text">
+            <h3>🏦 Credit Builder & Jamg'arma Maqsadlari</h3>
+            <p>Har oy rejali jamg'arish orqali favqulodda fondingizni yarating va Kredit Ballingizni oshiring.</p>
+          </div>
+          <button class="btn btn-primary" id="btn-add-savings">+ Yangi maqsad</button>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>📈 Jamg'arma statistikasi</h3>
+            <div id="savings-summary-box" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>🎯 Jamg'arma maqsadlari</h3>
+            <div id="savings-list" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SMS IMPORT ============ -->
+      <section id="view-sms" class="view hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3>📱 SMS matnidan tranzaksiya yaratish</h3>
+            <p class="muted">Uzcard, Humo, Click yoki Payme bank SMS xabarini tashlang:</p>
+            <div class="field mt">
+              <textarea id="sms-text-input" rows="4" class="input" style="width:100%" placeholder="Masalan: Karta: 8600****1234. Chiqim: 45,000 UZS. Korzinka..."></textarea>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:10px">
+              <button class="btn btn-outline" id="btn-sms-preview">Ko'rib chiqish</button>
+              <button class="btn btn-primary" id="btn-sms-parse">Saqlash & Tranzaksiya Yaratish</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>🔍 Parse Natijasi</h3>
+            <div id="sms-parse-result" class="ai-placeholder">SMS matnini kiritib ko'ring</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ZAKAT CALCULATOR ============ -->
+      <section id="view-zakat" class="view hidden">
+        <div class="card reco-hero">
+          <div class="reco-hero-text">
+            <h3>🕌 Avtomatik Zakot Kalkulyatori</h3>
+            <p>Mavjud sof aktivlaringiz (balans + jamg'armalar - qarzlar) bo'yicha 2.5% Zakot hisobi (85g oltin nisobi ma'lumot uchun).</p>
+          </div>
+          <button class="btn btn-primary" id="btn-calc-zakat">Qayta hisoblash</button>
+        </div>
+        <div class="card">
+          <div id="zakat-result-box" class="mini-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ RECOMMENDATIONS ============ -->
+      <section id="view-recommendations" class="view hidden">
+        <div class="card reco-hero">
+          <div class="reco-hero-text">
+            <h3>💡 Moliyaviy tavsiyalar</h3>
+            <p>Kredit ballingiz asosida shaxsiylashtirilgan tavsiyalar. Ballni yaxshilash uchun har bir tavsiyani bajarib ko'ring.</p>
+          </div>
+          <button class="btn btn-primary" id="btn-gen-reco">Yangilangan tavsiyalar</button>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>🔮 Ball bashorati</h3>
+            <div id="forecast-box-reco" class="forecast-box">
+              <div class="ai-placeholder">Tavsiyalar yaratilgach bashorat shu yerda ko'rinadi.</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>📋 Tavsiyalar ro'yxati</h3>
+            <div id="recommendations-list" class="reco-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ML / AI ============ -->
+      <section id="view-ml" class="view hidden">
+        <div class="grid-2">
+          <div class="card ai-card">
+            <h3>🤖 AI risk bashorati</h3>
+            <p class="ai-desc">LightGBM / XGBoost / CatBoost modellaridan eng yaxshisi tanlab olinadi va sizning profil bo'yicha past-risk ehtimolini hisoblaydi.</p>
+            <div class="ai-result" id="ai-result-lg">
+              <div class="ai-placeholder">Hali bashorat qilinmagan</div>
+            </div>
+            <button class="btn btn-primary btn-block" id="btn-predict-lg">Bashorat qilish</button>
+          </div>
+          <div class="card">
+            <h3>🗂 Bashorat tarixi</h3>
+            <div id="predictions-list" class="mini-list"></div>
+          </div>
+        </div>
+
+        <div class="card admin-ml hidden" id="admin-ml-card">
+          <h3>⚙️ Model treningi <span class="admin-tag">admin</span></h3>
+          <p class="ai-desc">Model registry yangilanadi va eng yaxshi model avtomatik tarzda bashorat uchun tanlanadi.</p>
+          <div class="train-buttons">
+            <button class="btn btn-outline" data-train="lightgbm">lightgbm</button>
+            <button class="btn btn-outline" data-train="xgboost">xgboost</button>
+            <button class="btn btn-outline" data-train="catboost">catboost</button>
+            <button class="btn btn-outline" data-train="scorecard_lr" title="Interpretable scorecard (WOE + logistic regression)">scorecard_lr</button>
+          </div>
+          <div id="train-result" class="train-result"></div>
+          <div class="train-buttons" style="margin-top:14px">
+            <button class="btn btn-outline" id="btn-drift">📉 Drift tekshirish (PSI)</button>
+          </div>
+          <div id="drift-result" class="train-result"></div>
+          <h4 class="mt">Model registry</h4>
+          <div id="models-list" class="models-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ PROFILE ============ -->
+      <section id="view-profile" class="view hidden">
+        <div class="grid-2">
+          <div class="card profile-card">
+            <div class="profile-head">
+              <span class="avatar avatar-lg" id="profile-avatar">AK</span>
+              <div>
+                <h3 id="profile-name">—</h3>
+                <p class="muted" id="profile-email">—</p>
+              </div>
+            </div>
+            <div class="profile-grid" id="profile-details"></div>
+          </div>
+          <div class="card">
+            <h3>🛡 Hisob xavfsizligi</h3>
+            <ul class="security-list">
+              <li><span>JWT access token</span><span class="pill pill-ok">Faol</span></li>
+              <li><span>Refresh token rotatsiyasi</span><span class="pill pill-ok">Faol</span></li>
+              <li><span>RBAC rol tizimi</span><span class="pill" id="profile-role">user</span></li>
+              <li><span>Email tasdiqlangan</span><span class="pill pill-ok" id="profile-email-verified">✓</span></li>
+            </ul>
+            <h3 class="mt">📖 Tez yordam</h3>
+            <p class="ai-desc">API hujjatlari: <code>/docs</code>. CSV import: <code>POST /transactions/csv/import</code>.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>🎨 Ko'rinish (kun / tun rejimi)</h3>
+          <p class="ai-desc">Yorug' yoki qorong'i ko'rinishni tanlang. "Tizim bo'yicha" qurilmangiz sozlamasiga avtomatik moslashadi.</p>
+          <div class="theme-options">
+            <button type="button" class="theme-option" data-theme-option="light">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+              Yorug'
+            </button>
+            <button type="button" class="theme-option" data-theme-option="dark">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              Tun
+            </button>
+            <button type="button" class="theme-option" data-theme-option="system">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+              Tizim bo'yicha
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ==================== MODALS / TOASTS ==================== -->
+<div id="modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Yangi tranzaksiya</h3>
+      <button class="btn-icon" id="modal-close">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="tx-form" novalidate>
+      <div class="field">
+        <label>Tur</label>
+        <select name="transaction_type" id="tx-type">
+          <option value="expense">Chiqim</option>
+          <option value="income">Kirim</option>
+        </select>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Summa (so'm)</label>
+          <input type="number" name="amount" min="1" step="1000" placeholder="500000" required>
+        </div>
+        <div class="field">
+          <label>Sana</label>
+          <input type="date" name="transaction_date" required>
+        </div>
+      </div>
+      <div class="field">
+        <label>Merchant / nomi</label>
+        <input type="text" name="merchant_name" placeholder="Korzinka, Salary, ..." required>
+      </div>
+      <div class="field">
+        <label>Kategoriya</label>
+        <select name="category_id" id="tx-category">
+          <option value="">(Kategoriyasiz)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Izoh</label>
+        <input type="text" name="description" placeholder="Ixtiyoriy">
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="modal-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary" id="tx-submit">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ DEBT MODAL ============ -->
+<div id="debt-modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Yangi qarz</h3>
+      <button class="btn-icon" id="debt-modal-close">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="debt-form" novalidate>
+      <div class="field">
+        <label>Yo'nalish</label>
+        <select id="debt-direction" name="direction">
+          <option value="borrowed">Men olgan qarz (qarzdorman)</option>
+          <option value="lent">Men bergan qarz (menga qarzdor)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Kimdan / Kimga</label>
+        <input type="text" id="debt-counterparty" name="counterparty" placeholder="Misol: Akmal aka, Bank, Do'kon..." required>
+      </div>
+      <div class="field">
+        <label>Summa (so'm)</label>
+        <input type="number" id="debt-amount" name="amount" min="1" step="1000" placeholder="500000" required>
+      </div>
+      <div class="field">
+        <label>Qaytarish muddati (ixtiyoriy)</label>
+        <input type="date" id="debt-due" name="due_date">
+      </div>
+      <div class="field">
+        <label>Izoh (ixtiyoriy)</label>
+        <input type="text" id="debt-desc" name="description" placeholder="Ixtiyoriy">
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="debt-modal-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary" id="debt-submit">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ SAVINGS GOAL MODAL ============ -->
+<div id="goal-modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Yangi jamg'arma maqsadi</h3>
+      <button class="btn-icon" id="goal-modal-close">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="goal-form" novalidate>
+      <div class="field">
+        <label>Maqsad nomi</label>
+        <input type="text" id="goal-title" name="title" placeholder="Misol: Favqulodda fond, Ta'til, Telefon..." required>
+      </div>
+      <div class="field">
+        <label>Maqsad summasi (so'm)</label>
+        <input type="number" id="goal-target" name="target_amount" min="1" step="1000" placeholder="2000000" required>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Oylik to'lov (ixtiyoriy)</label>
+          <input type="number" id="goal-monthly" name="monthly_target" min="1" step="1000" placeholder="200000">
+        </div>
+        <div class="field">
+          <label>Muddat (ixtiyoriy)</label>
+          <input type="date" id="goal-deadline" name="deadline">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="goal-modal-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary" id="goal-submit">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toasts" class="toasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/js/app.js?v=5"></script>
+</body>
+</html>
