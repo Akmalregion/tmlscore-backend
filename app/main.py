@@ -20,6 +20,7 @@ from app.api.debts import router as debts_router
 from app.api.disputes import router as disputes_router
 from app.api.exports import router as exports_router
 from app.api.financial_health import router as financial_health_router
+from app.api.financial_profile import router as financial_profile_router
 from app.api.financial_report import router as financial_report_router
 from app.api.imports import router as imports_router
 from app.api.loans import router as loans_router
@@ -137,6 +138,7 @@ app.include_router(zakat_router)
 app.include_router(net_worth_router)
 app.include_router(tools_router)
 app.include_router(financial_health_router)
+app.include_router(financial_profile_router)
 app.include_router(financial_report_router)
 app.include_router(ml_router)
 

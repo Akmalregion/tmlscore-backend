@@ -85,7 +85,7 @@ Maqsad: tarqoq metrikalarni yagona "TML Financial Score" ekotizimiga birlashtiri
 
 | # | Band | Izoh |
 |---|---|---|
-| 2.1 | Financial Profile modeli (income, expenses, DTI, savings rate, net worth, on-time payment, data depth, Islamic factors) | yangi `financial_profiles` jadvali yoki aggregate endpoint |
+| 2.1 | Financial Profile modeli (income, expenses, DTI, savings rate, net worth, on-time payment, data depth, Islamic factors) | ✅ DONE (2026-08-08): `GET /financial-profile` aggregate endpoint tanlandi — mavjud compute_metrics/net_worth/zakat servislaridan jonli yig'iladi (yangi jadval yo'q), `tests/test_financial_profile_service.py` 13 unit test |
 | 2.2 | TML Score zamonaviy ko'rinishi: 300–850 + composable factorlar + ML yordamchi | mavjud rule-v1 + scorecard_lr asosida |
 | 2.3 | Score tarixida trend + proyeksiya (linear/ML extrapolation) | credit_scores tarixi bor |
 | 2.4 | Real data manbasi (bank API / SMS / CSV yetarli emas) — hamkorlik strategiyasi | P3 #17 ga tayyorgarlik |

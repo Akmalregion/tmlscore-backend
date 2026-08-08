@@ -154,7 +154,9 @@ def test_report_with_data_and_score(client):
     assert body["score"]["present"] is True
     assert body["score"]["score"] == recalc.json()["score"]
     assert body["cashflow"]["txn_count"] == 6
-    assert body["cashflow"]["income_3m"] > 0
+    # Money values arrive as numeric strings (pydantic v2 serializes Decimal
+    # as strings app-wide; the frontend's fmtMoney coerces with Number()).
+    assert float(body["cashflow"]["income_3m"]) > 0
     assert body["health"]["overall"]["score"] >= 0
     assert body["recommendations"]["total"] >= 0
     # change explanation exists as a dict and is honest
@@ -172,7 +174,8 @@ def test_report_language_switch(client):
     ).json()
     assert uz["lang"] == "uz"
     assert ru["lang"] == "ru"
-    assert "bureau" not in uz["disclaimer"]
+    # The disclaimer must explicitly negate that this is a bureau report.
+    assert "EMAS" in uz["disclaimer"]
     assert "бюро" in ru["disclaimer"]
 
 
