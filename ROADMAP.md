@@ -10,9 +10,9 @@
 ```
 Existing TMLScore (sog'lom, 280 test)
    ↓
-0. Komit + hujjatlar + UI bo'shliqlari   ← TEZDA (1–2 hafta)
+0. Komit + hujjatlar + UI bo'shliqlari   ✅ (2026-08-08)
    ↓
-1. Mahsulot to'liqligi (Loans CRUD, Net worth, Security Center)
+1. Stability + Loans Decision (PATH A) + Net worth + Docs + CSV UI   ✅ (2026-08-08)
    ↓
 2. Financial Profile + TML Financial Score yaxlitlash
    ↓
@@ -42,8 +42,9 @@ Existing TMLScore (sog'lom, 280 test)
 Audit shuni ko'rsatdiki, original tartibdagi ba'zi bog'liqliklar allaqachon
 mavjud (score + explainability kuchli), lekin quyidagi "oldingi shartlar"
 etishmaydi:
-- Loans CRUD (kreditlar yaratilmasa Eligibility va Marketplace real data bilan ishlamaydi)
-- Net worth / to'liq moliyaviy profil (Passport va Copilot uchun asos)
+- ~~Loans CRUD~~ → **PATH A qarori** (Phase 1): conventional kredit CRUD
+  rejalamaydi; Financing Readiness faqat ko'rsatkich, halal mahsulotlar Faza 5 da
+- Net worth / to'liq moliyaviy profil — **qo'shildi** (`GET /net-worth`, Phase 1)
 - Shariah-compliance (Murabaha/Ijara oldidan)
 
 Shu sababli tartib quyida moslashtirildi.
@@ -56,23 +57,27 @@ Maqsad: mavjud ishni yakunlash va hujjatlar/UI bo'shliqlarini yopish.
 
 | # | Band | Holat | Izoh |
 |---|---|---|---|
-| 0.1 | Uncommitted ishni commit qilish | 🔴 OPEN | budgets, loans/eligibility, exports, score alerts + 44 test — ko'rib chiqib commit |
-| 0.2 | README yangilash | 🔴 OPEN | endpoint jadvaliga budgets/loans/exports/debts/savings/sms/zakat qo'shish; test soni 280; Docker 3.13 |
-| 0.3 | CSV import frontend UI | 🔴 OPEN | transactions view'ga file-input + upload + tarix paneli |
-| 0.4 | Frontend nuqsonlar | 🔴 OPEN | `loadSMS` duplikati, eskirgan CSV import matni |
-| 0.5 | ML orphan-artifact tozalash | 🟡 OPEN | `ml_artifacts/` 3 ta, registry 1 ta — moslashtirish |
+| 0.1 | Uncommitted ishni commit qilish | ✅ DONE (2026-08-08) | Commit `abd13bc`: budgets, loans/eligibility, exports, score alerts + 44 test |
+| 0.2 | README yangilash | ✅ DONE (2026-08-08) | endpoint jadvaliga budgets/loans/exports/debts/savings/sms/zakat/net-worth qo'shildi; test soni 299; Docker 3.13-slim |
+| 0.3 | CSV import frontend UI | ✅ DONE (2026-08-08) | transactions view'ga file-input + upload + natija/tarix paneli + shablon |
+| 0.4 | Frontend nuqsonlar | ✅ DONE (2026-08-08) | `loadSMS` duplikati birlashtirildi, eskirgan CSV matni tozalandi |
+| 0.5 | ML orphan-artifact tozalash | 🟡 OPEN | `ml_artifacts/` 3 ta, registry 1 ta — Faza 1.5 ga ko'chirildi |
 
-## Faza 1 — Mahsulot to'liqligi (2–4 hafta)
+## Faza 1 — Stability + Loans Decision + Docs + CSV UI (2026-08-08)
 
-Maqsad: yopiq qolgan moliyaviy mahsulotlar — kreditlar, net worth, xavfsizlik.
+> **Loans qarori — PATH A (Phase 1):** `loans.interest_rate` riba modeli bo'lgani
+> uchun an'anaviy (conventional) kredit CRUD **rejalamaydi**. `loans` dormant
+> holda, eligibility (Approval Odds) faqat **financing readiness** ko'rsatkichi
+> sifatida ishlatiladi; foydalanuvchi passivlari `debts` da qoladi. Haqiqiy
+> moliyalashtirish mahsulotlari — halal (Murabaha/Ijara) — Faza 4–6 da.
 
-| # | Band | Prioritet | Bog'liqlik |
+| # | Band | Holat | Izoh |
 |---|---|---|---|
-| 1.1 | **Loans CRUD** (Mening kreditlarim: yaratish, to'lov jadvali, amortizatsiya, status) | HIGH | loans jadvali tayyor; eligibility (0.x) bilan bog'lanadi |
-| 1.2 | **Net worth balansi** (aktiv − passiv: karta balanslari + jamg'arma + omonat vs qarzlar + kreditlar) | HIGH | transactions + cards + loans |
-| 1.3 | **Security Center** (sessions/devices UI, audit-log ro'yxati, shubhali kirish alerti) | MEDIUM | audit_logs + sessions tayyor |
-| 1.4 | **Kredit kalkulyator + ta'lim** (oylilik to'lov, ball darajalari tushuntiruvi) | MEDIUM | statik + interactive |
-| 1.5 | Credit Builder yo'l xaritasi (faktor + simulyator natijasidan bosqichma-bosqich reja) | MEDIUM | recommendation/forecast API bor |
+| 1.1 | **Loans CRUD** (Mening kreditlarim) | ✅ CLOSED (PATH A) | Conventional kredit CRUD ochilmaydi; eligibility readiness sifatida saqlanadi; halal mahsulotlar Faza 5 da |
+| 1.2 | **Net worth balansi** (aktiv − passiv) | ✅ DONE (2026-08-08) | `GET /net-worth` + dashboard stat; aktiv = balans + jamg'arma, passiv = qarzlar; 8 ta test |
+| 1.3 | **Security Center** (yengil hardening) | 🟡 PARTIAL | ✅ SECRET_KEY production guard + security headers + `docs/SECURITY.md`; ❌ sessions/devices UI, audit-log UI hali yo'q |
+| 1.4 | **Kredit kalkulyator + ta'lim** | 🔴 OPEN | oylilik to'lov, ball darajalari tushuntiruvi |
+| 1.5 | Credit Builder yo'l xaritasi | 🔴 OPEN | recommendation/forecast API bor |
 
 ## Faza 2 — Financial Profile va TML Financial Score yaxlitlash (3–5 hafta)
 
@@ -171,9 +176,11 @@ Audit: LLM provayder yo'q; infrastructure tayyor (services, notifications, ML).
 
 ## Xulosa bo'yicha ustuvorliklar (auditdan)
 
-1. **Uncommitted ishni commit qilish** — darhol (0.1).
-2. **Loans CRUD** — eng katta "dormant" bo'shliq (1.1), ko'p modullarga bog'liq.
-3. **CSV import UI** — tez va yuqori qiymat (0.3).
-4. **Shariah-compliance + Murabaha** — asosiy strategik yo'nalish (Faza 4–5).
-5. **README/hujjatlar** — har doim kod bilan sinxron tutish.
+1. ✅ **Uncommitted ishni commit qilish** — bajarildi (0.1, `abd13bc`).
+2. ✅ **Loans qarori (PATH A)** — conventional CRUD ochilmadi; Financing
+   Readiness faqat ko'rsatkich (1.1).
+3. ✅ **CSV import UI** — bajarildi (0.3) + **Net worth** qo'shildi (1.2).
+4. **Security Center** — yengil hardening bajarildi (1.3 partial); sessions UI
+   va Shariah-compliance + Murabaha keyingi (Faza 4–5).
+5. **README/hujjatlar** — har doim kod bilan sinxron tutish (0.2 bajarildi).
 

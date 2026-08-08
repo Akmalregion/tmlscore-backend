@@ -1,8 +1,12 @@
-"""Loan endpoints: /loans.
+"""Loan endpoints: /loans — financing readiness (Approval Odds), read-only.
 
-Currently exposes the Approval Odds (P1 #5) estimate: how likely a lender would
-approve the authenticated user, based on the same transparent metrics as the
-credit score (score level, income, debt-to-income, data depth).
+PATH A decision (Phase 1): this router exposes NO conventional loan CRUD.
+``interest_rate``-based credit products are out of scope for an
+ethical/Shariah-conscious roadmap, so the only endpoint is the generic
+financing-readiness estimate: how likely a lender would approve the user,
+based on the same transparent metrics as the credit score (score level,
+income, debt-to-income, data depth). Halal financing products arrive in the
+Islamic phases (Murabaha/Ijara).
 """
 
 from fastapi import APIRouter, Depends

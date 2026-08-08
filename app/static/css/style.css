@@ -392,6 +392,7 @@ html[data-theme="light"] .theme-opt.active { background: linear-gradient(135deg,
 .stat-icon-income { background: rgba(52,211,153,0.14); color: var(--green); }
 .stat-icon-expense { background: rgba(248,113,113,0.14); color: var(--red); }
 .stat-icon-savings { background: rgba(251,191,36,0.14); color: var(--yellow); }
+.stat-icon-nw { background: rgba(45,212,191,0.14); color: #5eead4; }
 .stat-meta { min-width: 0; }
 .stat-label { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .stat-value { display: block; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -794,6 +795,7 @@ html[data-theme="light"] .role-badge { color: #6d28d9; }
 html[data-theme="light"] .role-badge.user { color: #0e7490; }
 html[data-theme="light"] .admin-tag { color: #6d28d9; }
 html[data-theme="light"] .stat-icon-net { color: #4338ca; }
+html[data-theme="light"] .stat-icon-nw { color: #0f766e; }
 
 html[data-theme="light"] .gauge-bg { stroke: rgba(15, 23, 42, 0.10); }
 

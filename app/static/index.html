@@ -306,6 +306,16 @@
               <span class="stat-sub" id="stat-savings-sub">daromaddan</span>
             </div>
           </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-icon-nw">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3-3 3 3 5-6"/></svg>
+            </div>
+            <div class="stat-meta">
+              <span class="stat-label">Sof boylik</span>
+              <span class="stat-value" id="stat-nw">—</span>
+              <span class="stat-sub" id="stat-nw-sub">aktiv − qarzlar</span>
+            </div>
+          </div>
         </div>
 
         <div class="grid-2">
@@ -440,6 +450,20 @@
               ⬇️ CSV
             </button>
           </div>
+        </div>
+        <div class="card" id="csv-import-card">
+          <div class="card-head-row">
+            <h3>📥 CSV import</h3>
+            <a class="btn btn-outline btn-sm" href="/imports/template" download>⬇️ Shablon yuklab olish</a>
+          </div>
+          <p class="ai-desc">Kerakli ustunlar: <code>date, amount, type (income|expense)</code>; ixtiyoriy: <code>merchant, category, description</code>. Duplikat qatorlar avtomatik o'tkazib yuboriladi.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <input type="file" id="csv-file-input" accept=".csv" class="input" style="flex:1;min-width:220px">
+            <button class="btn btn-primary" id="btn-csv-upload">Yuklash</button>
+          </div>
+          <div id="csv-import-result" class="mini-list mt" style="margin-top:12px"></div>
+          <h4 class="mt">📜 Import tarixi</h4>
+          <div id="csv-import-history" class="mini-list"></div>
         </div>
         <div class="card">
           <div id="transactions-list" class="tx-list"></div>
@@ -739,7 +763,7 @@
               <li><span>Email tasdiqlangan</span><span class="pill pill-ok" id="profile-email-verified">✓</span></li>
             </ul>
             <h3 class="mt">📖 Tez yordam</h3>
-            <p class="ai-desc">API hujjatlari: <code>/docs</code>. CSV import: <code>POST /transactions/csv/import</code>.</p>
+            <p class="ai-desc">API hujjatlari: <code>/docs</code>. CSV import: «Tranzaksiyalar» bo'limida. API: <code>POST /imports/csv</code>.</p>
           </div>
         </div>
         <div class="card">

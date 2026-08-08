@@ -2,7 +2,17 @@
 
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Known placeholder values that must never be used as the production secret.
+PLACEHOLDER_SECRET_KEYS = frozenset(
+    {
+        "change_this_to_a_long_random_secret_key",
+        "replace_with_a_long_random_secret_key",
+        "",
+    }
+)
 
 
 class Settings(BaseSettings):
@@ -80,6 +90,25 @@ class Settings(BaseSettings):
     DRIFT_CHECK_INTERVAL_HOURS: int = 6  # How often to check for drift
     DRIFT_PSI_ACTION_THRESHOLD: float = 0.25
     DRIFT_PSI_MONITOR_THRESHOLD: float = 0.1
+
+
+    @model_validator(mode="after")
+    def _reject_placeholder_secret_in_production(self) -> "Settings":
+        """Fail fast when production runs with a placeholder or short secret.
+
+        The default value is convenient for local development only. Running
+        ``APP_ENV=production`` with it would mint trivially forgeable JWTs, so
+        the process refuses to start instead.
+        """
+        if self.APP_ENV == "production":
+            key = self.SECRET_KEY or ""
+            if key in PLACEHOLDER_SECRET_KEYS or len(key) < 32:
+                raise ValueError(
+                    "APP_ENV=production requires a real SECRET_KEY "
+                    "(32+ random chars). Generate one with: "
+                    'python -c "import secrets; print(secrets.token_urlsafe(64))"'
+                )
+        return self
 
 
 @lru_cache(maxsize=1)

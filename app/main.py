@@ -21,6 +21,7 @@ from app.api.exports import router as exports_router
 from app.api.imports import router as imports_router
 from app.api.loans import router as loans_router
 from app.api.ml import router as ml_router
+from app.api.net_worth import router as net_worth_router
 from app.api.profile import router as profile_router
 from app.api.recommendations import router as recommendations_router
 from app.api.savings import router as savings_router
@@ -72,6 +73,32 @@ class NoCacheStaticMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Set baseline security response headers on every response.
+
+    - ``X-Content-Type-Options: nosniff`` — stop browsers MIME-sniffing
+      responses (the biggest static-file attack class for a SPA).
+    - ``X-Frame-Options: DENY`` — the app must never be embedded in a frame
+      (clickjacking protection).
+    - ``Referrer-Policy: strict-origin-when-cross-origin`` — keeps the URL
+      path off cross-origin referrers while preserving same-origin referrers.
+    - ``Strict-Transport-Security`` is only sent over HTTPS; in production we
+      assume a TLS-terminating reverse proxy, so the header is applied there
+      too (and never on plain-HTTP development servers).
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if request.url.scheme == "https" or settings.APP_ENV == "production":
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains"
+            )
+        return response
+
+
 # CORS: allow only explicitly configured origins (frontend later).
 app.add_middleware(
     CORSMiddleware,
@@ -81,6 +108,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(NoCacheStaticMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 
 # The profile router must be registered before the admin /users router so that
 # /users/me is not captured by the /users/{user_id} path parameter.
@@ -101,6 +129,7 @@ app.include_router(exports_router)
 app.include_router(savings_router)
 app.include_router(sms_router)
 app.include_router(zakat_router)
+app.include_router(net_worth_router)
 app.include_router(ml_router)
 
 # Serve uploaded files (avatars, CSV imports, ...) as static content.

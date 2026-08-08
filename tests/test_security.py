@@ -1,4 +1,14 @@
+"""Security hardening tests: production SECRET_KEY rejection and response headers."""
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
 from app.auth.security import hash_password, verify_password
+from app.core.config import Settings
+from app.main import app
+
+client = TestClient(app)
 
 
 def test_hash_password_returns_long_hash():
@@ -15,3 +25,60 @@ def test_verify_password_correct():
 def test_verify_password_wrong():
     hashed = hash_password("SuperSecret123!")
     assert verify_password("WrongPassword", hashed) is False
+
+
+# --- Production SECRET_KEY guard (Phase 1) ---
+
+
+def test_production_rejects_placeholder_secret():
+    with pytest.raises(ValidationError):
+        Settings(
+            APP_ENV="production",
+            SECRET_KEY="change_this_to_a_long_random_secret_key",
+        )
+
+
+def test_production_rejects_short_secret():
+    with pytest.raises(ValidationError):
+        Settings(APP_ENV="production", SECRET_KEY="too-short")
+
+
+def test_production_accepts_long_random_secret():
+    settings = Settings(APP_ENV="production", SECRET_KEY="x" * 64)
+    assert settings.SECRET_KEY == "x" * 64
+
+
+def test_development_allows_default_secret():
+    settings = Settings(
+        APP_ENV="development",
+        SECRET_KEY="change_this_to_a_long_random_secret_key",
+    )
+    assert settings.APP_ENV == "development"
+
+
+# --- Baseline security headers (Phase 1) ---
+
+
+def test_security_headers_present_on_every_response():
+    resp = client.get("/")
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+
+def test_security_headers_present_on_api_responses():
+    resp = client.get("/health")
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+
+
+def test_hsts_sent_in_production(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    resp = client.get("/")
+    assert (
+        resp.headers["strict-transport-security"]
+        == "max-age=31536000; includeSubDomains"
+    )
+

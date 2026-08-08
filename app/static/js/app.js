@@ -507,13 +507,14 @@ function chartBase(opts = {}) {
 }
 /* ---------- dashboard ---------- */
 async function loadDashboard() {
-  const [summary, monthly, cats, score, recs, tx] = await Promise.allSettled([
+  const [summary, monthly, cats, score, recs, tx, nw] = await Promise.allSettled([
     API.get('/dashboard/summary'),
     API.get('/dashboard/monthly?months=6'),
     API.get('/dashboard/categories?transaction_type=expense&limit=8'),
     API.get('/credit-scores/me'),
     API.get('/recommendations?limit=3'),
     API.get('/transactions?limit=5'),
+    API.get('/net-worth'),
   ]);
 
   if (summary.status === 'fulfilled') {
@@ -525,6 +526,14 @@ async function loadDashboard() {
     $('#stat-net-sub').textContent = `${s.count} ta tranzaksiya`;
   } else if (summary.reason && summary.reason.status !== 401) {
     toast(summary.reason.message, 'error');
+  }
+
+  if (nw.status === 'fulfilled') {
+    const w = nw.value;
+    $('#stat-nw').textContent = fmtMoney(w.net_worth);
+    $('#stat-nw-sub').textContent = `${fmtNum(w.total_assets)} aktiv / ${fmtNum(w.total_liabilities)} qarz`;
+  } else if (nw.reason && nw.reason.status !== 401) {
+    $('#stat-nw').textContent = '—';
   }
 
   if (monthly.status === 'fulfilled') {
@@ -824,6 +833,7 @@ async function loadTransactions() {
   try {
     const data = await API.get('/transactions?' + q.toString());
     renderTransactions(data.items || []);
+    loadCsvImportHistory();
   } catch (err) {
     $('#transactions-list').innerHTML = '<div class="empty-state">Tranzaksiyalar yuklanmadi</div>';
     toast(err.message, 'error');
@@ -844,6 +854,71 @@ async function loadCategories() {
       sel.appendChild(opt);
     });
   } catch (_) {}
+}
+
+/* ---------- CSV import (Phase 1 UI) ---------- */
+async function loadCsvImportHistory() {
+  const box = $('#csv-import-history');
+  if (!box) return;
+  try {
+    const data = await API.get('/imports?limit=10');
+    const items = data.items || [];
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-state">Hali hech qanday import qilinmagan</div>';
+      return;
+    }
+    box.innerHTML = items.map((f) => `
+      <div class="mini-row">
+        <span class="mr-t">${esc(f.original_filename)} · ${fmtDate(f.created_at)}</span>
+        <span class="mr-a">+${f.imported_rows} import · xatolar ${f.error_rows}</span>
+      </div>`).join('');
+  } catch (_) {
+    box.innerHTML = '<div class="empty-state">Import tarixi yuklanmadi</div>';
+  }
+}
+
+async function uploadCsv() {
+  const input = $('#csv-file-input');
+  const file = input.files && input.files[0];
+  if (!file) { toast('Avval CSV fayl tanlang', 'error'); return; }
+  const box = $('#csv-import-result');
+  box.innerHTML = '<div class="ai-placeholder">Yuklanmoqda…</div>';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const headers = {};
+    if (TOKENS.access) headers['Authorization'] = 'Bearer ' + TOKENS.access;
+    let res = await fetch('/imports/csv', { method: 'POST', headers, body: fd });
+    if (res.status === 401 && TOKENS.refresh) {
+      try {
+        await refreshSession();
+        headers['Authorization'] = 'Bearer ' + TOKENS.access;
+        res = await fetch('/imports/csv', { method: 'POST', headers, body: fd });
+      } catch (_) {
+        handleSessionExpired();
+        throw new Error('Sessiya muddati tugagan. Qaytadan kiring.');
+      }
+    }
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok) {
+      let msg = `Xatolik (${res.status})`;
+      if (data && typeof data.detail === 'string') msg = data.detail;
+      throw new Error(msg);
+    }
+    box.innerHTML = `
+      <div class="mini-row"><span class="mr-t">Umumiy qatorlar</span><span class="mr-a">${data.total_rows}</span></div>
+      <div class="mini-row"><span class="mr-t">Import qilindi</span><span class="mr-a" style="color:var(--green)">${data.imported_rows}</span></div>
+      <div class="mini-row"><span class="mr-t">Duplikatlar</span><span class="mr-a">${data.duplicate_rows}</span></div>
+      <div class="mini-row"><span class="mr-t">Xatolar</span><span class="mr-a" style="color:var(--red)">${data.error_rows}</span></div>
+      ${(data.errors || []).map((e) => `<div class="mini-row">• Qator ${e.row}: ${esc(e.message)}</div>`).join('') || ''}`;
+    input.value = '';
+    toast('Import yakunlandi 🎉', 'success');
+    loadTransactions();
+  } catch (err) {
+    box.innerHTML = `<div class="ai-placeholder">${esc(err.message)}</div>`;
+    toast(err.message, 'error');
+  }
 }
 
 function renderTransactions(items) {
@@ -1215,6 +1290,9 @@ function init() {
   });
   $('#tx-type-filter').addEventListener('change', (e) => { TX_STATE.type = e.target.value; loadTransactions(); });
   $('#tx-search').addEventListener('input', debounce((e) => { TX_STATE.search = e.target.value.trim(); loadTransactions(); }, 350));
+
+  const btnCsvUpload = $('#btn-csv-upload');
+  if (btnCsvUpload) btnCsvUpload.addEventListener('click', uploadCsv);
 
   $$('[data-train]').forEach((b) => b.addEventListener('click', () => doTrain(b.dataset.train)));
   const driftBtn = $('#btn-drift');
@@ -1819,8 +1897,8 @@ async function downloadExport(path, filename) {
   }
 }
 
-async function loadSMS() {}
-
+/* SMS view is interactive (preview/parse buttons) — no auto-load data.
+   Kept as a single no-op loader for the VIEW_LOADERS map. */
 async function loadSMS() {}
 
 async function previewSMS() {

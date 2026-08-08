@@ -33,3 +33,28 @@ def test_static_js_is_served():
     assert resp.text.startswith("/* ============ TMLScore")
     assert "loadDashboard" in resp.text
     assert "switchView" in resp.text
+
+
+def test_spa_has_csv_import_ui():
+    resp = client.get("/")
+    assert "id=\"csv-import-card\"" in resp.text
+    assert "id=\"csv-file-input\"" in resp.text
+    assert "id=\"btn-csv-upload\"" in resp.text
+    assert "id=\"csv-import-history\"" in resp.text
+
+
+def test_spa_has_net_worth_stat():
+    resp = client.get("/")
+    assert "id=\"stat-nw\"" in resp.text
+
+
+def test_static_js_has_csv_import_logic():
+    resp = client.get("/static/js/app.js")
+    assert "async function uploadCsv" in resp.text
+    assert "async function loadCsvImportHistory" in resp.text
+
+
+def test_static_js_has_single_loadsms():
+    resp = client.get("/static/js/app.js")
+    # Phase 1 fix: the duplicate empty loadSMS definitions were collapsed.
+    assert resp.text.count("async function loadSMS") == 1

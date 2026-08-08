@@ -13,10 +13,10 @@ AI-powered financial intelligence and credit scoring platform.
   - Redis client factory (rate limiting / caching / queues)
   - Generic `BaseRepository` / `BaseService` patterns
   - Docker + Docker Compose (PostgreSQL 16, Redis 7, API)
-  - Alembic schema for **14 tables**: users, transactions, categories,
+  - Alembic schema for **18 tables**: users, transactions, categories,
     credit_scores, loans, recommendations, uploaded_files, audit_logs,
     sessions, refresh_tokens, ai_predictions, user_preferences, notifications,
-    ml_models
+    ml_models, debts, savings_goals, payment_cards, budgets
 - **User CRUD API** — create, read, update, partial-update and delete users
   (**admin only** via `require_roles("admin")`)
 - **Authentication (full module)** ✅
@@ -162,7 +162,7 @@ AI-powered financial intelligence and credit scoring platform.
 
 ## 🛠 Tech Stack
 
-- Python 3.13+ (3.14 target in Docker)
+- Python 3.13 (`requires-python >=3.13`; Docker image `python:3.13-slim`)
 - FastAPI · Pydantic v2 · pydantic-settings
 - SQLAlchemy 2.0 · Alembic · PostgreSQL · Redis
 - JWT (`python-jose`) · Argon2 (`pwdlib`)
@@ -179,6 +179,12 @@ pip install -r requirements.txt
 
 # 2. Configure environment
 copy .env.example .env          # then fill in DATABASE_URL, SECRET_KEY, ...
+
+> ⚠️ **Production security:** the app **refuses to start** when `APP_ENV=production`
+> and `SECRET_KEY` is the placeholder or shorter than 32 chars. Generate a real one
+> with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Every response
+> also carries baseline security headers (nosniff, frame-deny, referrer-policy, HSTS
+> over HTTPS). See **[docs/SECURITY.md](docs/SECURITY.md)**.
 
 # 3. Run database migrations
 alembic upgrade head
@@ -319,6 +325,34 @@ pytest tests -v
 | GET    | `/imports`               | List my CSV import history                    |
 | GET    | `/imports/{id}`          | Get one import's metadata                     |
 | GET    | `/imports/template`      | Download a CSV template                       |
+| GET    | `/budgets`               | List my budgets (with live utilisation)       |
+| POST   | `/budgets`               | Create a budget (overall or per category)     |
+| GET    | `/budgets/summary`       | Aggregated budget overview                    |
+| POST   | `/budgets/check-alerts`  | Re-check budget alerts and notify             |
+| GET    | `/budgets/{id}`          | Get one of my budgets                         |
+| PATCH  | `/budgets/{id}`          | Update a budget (limit / threshold / active)  |
+| DELETE | `/budgets/{id}`          | Delete one of my budgets                      |
+| GET    | `/debts`                 | List my debts (borrowed / lent, overdue refresh) |
+| POST   | `/debts`                 | Create a debt                                 |
+| GET    | `/debts/summary`         | Payable / receivable totals and status counts |
+| GET    | `/debts/{id}`            | Get one of my debts                           |
+| PATCH  | `/debts/{id}`            | Update a debt (status, terms)                 |
+| DELETE | `/debts/{id}`            | Delete one of my debts                        |
+| POST   | `/debts/{id}/pay`        | Register a payment on a debt                  |
+| GET    | `/savings/goals`         | List my savings goals (Credit Builder)        |
+| POST   | `/savings/goals`         | Create a savings goal                         |
+| GET    | `/savings/goals/summary` | Saved totals across goals                     |
+| POST   | `/savings/goals/{goal_id}/contribute` | Contribute to a goal               |
+| PATCH  | `/savings/goals/{goal_id}` | Update a goal (target, monthly plan)        |
+| DELETE | `/savings/goals/{goal_id}` | Delete a goal                               |
+| POST   | `/sms/parse`             | Parse a bank SMS into a transaction           |
+| POST   | `/sms/parse-preview`     | Preview the parsed SMS result                 |
+| GET    | `/zakat/calculate`       | Zakat obligation (2.5% of net assets, 85g nisab) |
+| GET    | `/loans/eligibility`     | Financing readiness / Approval Odds (read-only, no loan CRUD) |
+| GET    | `/net-worth`             | My assets, liabilities and net worth          |
+| GET    | `/exports/transactions.csv` | Download my transactions as CSV (BOM)      |
+| GET    | `/exports/score-history.csv` | Download my score history as CSV           |
+| GET    | `/exports/report.html`   | Printable HTML score report (save as PDF)     |
 | GET    | `/dashboard/summary`     | Totals + savings rate (optional date range)   |
 | GET    | `/dashboard/monthly`     | Zero-filled monthly income/expense series     |
 | GET    | `/dashboard/categories`  | Category breakdown with percentage shares     |
@@ -352,7 +386,13 @@ Interactive docs are available at `http://localhost:8000/docs`.
 Step 9 (ML pipeline — feature engineering, training, evaluation, model
 versioning) ✅ and Step 10 (Cards module — Mening kartalarim: card linking,
 security actions, AI card-health score + insights) ✅ complete. Step 11
-(tests, docs, deployment) in progress — full test suite passing (236 tests),
+(tests, docs, deployment) in progress — full test suite passing (**280 tests**),
 quick-start demo + seed scripts added, Docker image pinned to the tested
 Python 3.13 runtime.
+
+> **Islamic finance scope:** Zakat calculator is implemented. Conventional
+> interest-bearing financing products (the legacy `loans.interest_rate` field)
+> are **not** exposed — `GET /loans/eligibility` is a read-only financing-readiness
+> estimate, and halal products (Murabaha / Ijara) are planned on the roadmap
+> (`ROADMAP.md`), not yet shipped.
 

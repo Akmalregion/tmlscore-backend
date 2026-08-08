@@ -1,6 +1,7 @@
 # TMLScore Project Status
 
 > Audit natijalari — Faza 0 (Complete Project Audit). Sana: 2026-08-08.
+> Faza 1 (STABILITY + LOANS DECISION + DOCS + CSV UI) yakuni bilan yangilangan.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -14,7 +15,8 @@ pipeline (LightGBM/XGBoost/CatBoost/sklearn/scorecard), tranzaksiya moduli,
 CSV/SMS import, dashboard, kartalar, byudjetlar, qarzlar, jamg'arma maqsadlari,
 Approval Odds, eksport va Zakat kalkulyatori mavjud.
 
-**Yakuniy holat: HEALTHY.** 280 ta testning barchasi o'tadi, DB migratsiyalar
+**Yakuniy holat: HEALTHY.** 299 ta testning barchasi o'tadi (Faza 0: 280,
+Faza 1: +19 yangi), DB migratsiyalar
 head holatda, Redis va PostgreSQL ishlayapti, jonli DB'da real ma'lumotlar bor
 (4182 foydalanuvchi, 7857 tranzaksiya).
 
@@ -286,7 +288,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 - `docker-compose.yml`: db (Postgres 16, healthcheck), redis (Redis 7,
   healthcheck), api (depends_on healthy, uploads + ml_artifacts volume'lar)
 - Migratsiyalar container startida avtomatik ishlaydi
-- **Lokal ish muhtiti tasdiqlandi:** DB head da, Redis PING OK, 280 test o'tadi
+- **Lokal ish muhtiti tasdiqlandi:** DB head da, Redis PING OK, 299 test o'tadi (Faza 1)
 - Docker build bu muhitda ishga tushirib tekshirilmadi (faqat fayllar tahlili)
 - Qayd: README "Python 3.14 target in Docker" deydi, Dockerfile esa 3.13 — README xatosi
 
@@ -294,12 +296,12 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
 | Daraja | Muammo |
 |---|---|
-| **HIGH** | `loans` jadvali dormant — CRUD API yo'q, foydalanuvchi kredit yarata olmaydi |
-| **HIGH** | README eskirgan: endpoint jadvalida budgets/loans/exports/debts/savings/sms/zakat yo'q; test soni 236 (hozir 280); "3.14 Docker" noto'g'ri |
-| **MEDIUM** | CSV import va import tarixi uchun frontend UI yo'q |
-| **MEDIUM** | `ml_artifacts/` da 3 artifact, registry'da 1 yozuv — 2 orphan fayl |
+| ~~HIGH~~ ✅ | `loans` jadvali dormant — **PATH A qarori** (Faza 1): CRUD o'rniga faqat financing-readiness; halal mahsulotlar (Murabaha/Ijara) keyingi fazalarda |
+| ~~HIGH~~ ✅ | README yangilandi (Faza 1): budgets/loans/exports/debts/savings/sms/zakat/net-worth endpointlari, test soni 299, Docker 3.13-slim |
+| ~~MEDIUM~~ ✅ | CSV import frontend UI qo'shildi (Faza 1): file-input + natija/tarix paneli + shablon |
+| **MEDIUM** | `ml_artifacts/` da 3 artifact, registry'da 1 yozuv — 2 orphan fayl (Faza 1.5 rejasi) |
 | **MEDIUM** | Telegram bot TODO'lar: `admin.py:50` stats DB dan, `drift.py:83` alert tarixi DB dan |
-| **LOW** | `app.js` — `loadSMS` ikki marta bo'sh; eskirgan CSV import matni |
+| ~~LOW~~ ✅ | `loadSMS` duplikati va eskirgan CSV matni tozalandi (Faza 1) |
 | **LOW** | Pydantic `model_*` warninglari, joblib/numpy deprecation (cosmetic) |
 | **LOW** | Coverage hisoboti yo'q |
 
@@ -312,16 +314,19 @@ Jiddiy "buzilgan" narsa topilmadi — asosiy tizim ishlaydi. Strategik muammolar
    modeliga asoslangan; Murabaha/Ijara uchun na model, na API bor.
 2. **Real to'lov/default ma'lumotlari yo'q** — ML model "surrogate" bo'lib
    qoladi; bank hamkorlik yoki yangi data manbai talab qilinadi.
-3. **CSV import UI'siz qolgan** — backend to'liq, lekin foydalanuvchi
-   foydalana olmaydi (faqat SMS va manual kiritish bor).
+3. ~~**CSV import UI'siz qolgan**~~ — Faza 1 da UI qo'shildi (file-input +
+   natija/tarix paneli + shablon yuklab olish).
 
 ## 15. Missing Features
 
-1. **Net worth balansi** (aktiv − passiv)
-2. **Kredit kalkulyator + ta'lim**
-3. **Loans CRUD + to'lov jadvali**
+1. ✅ **Net worth balansi** — Faza 1 da qo'shildi (`GET /net-worth` + dashboard
+   stat; aktiv = tranzaksiya balansi + jamg'arma, passiv = qarzlar; testlar bilan)
+2. **Kredit kalkulyator + ta'lim** (hali yo'q)
+3. **Loans CRUD + to'lov jadvali** — **PATH A qarori**: an'anaviy (riba) kredit
+   CRUD rejalamaydi; halal moliyalashtirish (Murabaha/Ijara) keyingi fazalarda
 4. **AI avto-kategorizatsiya**
-5. **Security Center / faollik monitoringi** (audit_log/session bor, UI yo'q)
+5. **Security Center / faollik monitoringi** — qisman: SECRET_KEY guard +
+   security headers + `docs/SECURITY.md` (Faza 1); sessions/audit-log UI hali yo'q
 6. **Telegram Mini App** (faqat admin bot bor)
 7. **Ovozli kiritish / chek OCR / fiskal QR**
 8. **Karta sinxronizatsiyasi** (bank API hamkorligi)
@@ -331,20 +336,28 @@ Jiddiy "buzilgan" narsa topilmadi — asosiy tizim ishlaydi. Strategik muammolar
 
 ## 16. Recommended Development Order
 
-Faza 0 yakuniga ko'ra (haqiqiy auditga asoslangan):
+Faza 0 va Faza 1 yakuniga ko'ra (haqiqiy auditga asoslangan):
 
-**Tezda (1–2 hafta):**
-1. Uncommitted ishni (budgets, loans/eligibility, exports, score alerts + 44
-   test) ko'rib chiqib **commit** qilish.
-2. README ni yangilash (endpoint jadvali, test soni, Docker versiyasi).
-3. CSV import + import tarixi uchun frontend UI qo'shish.
-4. `loadSMS` va boshqa kichik frontend nuqsonlarini tozalash.
+**Faza 0 (2026-08-08 — BAJARILDI):**
+1. ✅ Uncommitted ish **commit** qilindi (`abd13bc`): budgets, loans/eligibility,
+   exports, score alerts + 44 test.
+2. ✅ README yangilandi (endpoint jadvali, test soni, Docker versiyasi).
+3. ✅ CSV import + import tarixi frontend UI.
+4. ✅ `loadSMS` duplikati va eskirgan CSV matni tozalandi.
 
-**Faza 1 — "Ball shaffofligi va mahsulot to'liqligi" (2–4 hafta):**
-- Loans CRUD (Mening kreditlarim) + to'lov jadvali → eligibility real data bilan
-- Net worth balansi, kredit kalkulyator + ta'lim
-- Security Center (sessions/devices UI, audit-log)
+**Faza 1 — "STABILITY + LOANS DECISION + DOCS + CSV UI" (2026-08-08 — BAJARILDI):**
+- ✅ **Loans qarori (PATH A)**: an'anaviy (riba) kredit CRUD YO'Q; `loans` dormant
+  holda, eligibility "financing readiness" sifatida; halal mahsulotlar keyin.
+- ✅ **Net worth balansi** (`GET /net-worth` + dashboard) — aktiv (balans+jamg'arma)
+  − passiv (qarzlar); testlar bilan.
+- ✅ **Security hardening (yengil)**: production SECRET_KEY guard, security headers
+  middleware, `docs/SECURITY.md`.
+- ✅ **README + hujjatlar** — haqiqiy holatga moslandi.
+
+**Keyingi (Faza 1.5 / 2):**
+- Kredit kalkulyator + ta'lim, Security Center UI (sessions/audit-log)
 - ML registry orphan-artifact tozalash + `/ml/drift` UI (admin)
+- Financial Profile + TML Financial Score yaxlitlash
 
 **Faza 2 — "Islamic Finance Foundation":**
 - Shariah-compliance konsepti (Shariah omilini score modeliga qo'shish)
@@ -358,3 +371,24 @@ Faza 0 yakuniga ko'ra (haqiqiy auditga asoslangan):
   marketplace
 
 (To'liq tartib va mustaqillik tahlili ROADMAP.md da.)
+
+## 17. Phase 1 Progress (2026-08-08)
+
+Faza 1 — **STABILITY + LOANS DECISION + DOCS + CSV UI** — yakunlandi.
+
+| Band | Natija |
+|---|---|
+| Git / uncommitted ish | Commit `abd13bc`: budgets, exports, loans/eligibility, score alerts + 44 test |
+| README | Endpoint jadvaliga budgets/debts/savings/sms/zakat/loans/net-worth/exports; test soni 299; Docker 3.13-slim; SECRET_KEY ogohlantirishi; Islamic scope qaydi |
+| **Loans qarori** | **PATH A**: `loans.interest_rate` riba-modeli bo'lgani uchun an'anaviy kredit CRUD **expose qilinmaydi**; `loans` dormant, `GET /loans/eligibility` faqat financing-readiness; model/API docstring'larida hujjatlashtirildi; halal mahsulotlar Faza 5 (Murabaha) da |
+| Net worth | Yangi `app/services/net_worth_service.py` + `GET /net-worth` + dashboard stat; aktiv = tranzaksiya balansi + jamg'arma; passiv = qarzlar (payable); net = aktiv − passiv (manfiy ham rostiy xabar qilinadi); bo'sh user va data'li user testlari |
+| Security | Production'da placeholder/qisqa `SECRET_KEY` **rad etiladi** (`APP_ENV=production`); `SecurityHeadersMiddleware` — nosniff, X-Frame-Options DENY, Referrer-Policy, HSTS (HTTPS/production); `docs/SECURITY.md` yaratildi (secrets, PII/passport polisi, headers, production checklist) |
+| CSV import UI | Tranzaksiyalar view'ida file-input + upload tugmasi + natija (total/imported/duplicate/error + per-row errors) + import tarixi paneli + shablon yuklab olish; eskirgan matn (`/transactions/csv/import`) to'zaldi; `loadSMS` duplikati birlashtirildi |
+| Tests | 280 → **299 passed** (0 failed / 0 errors): net-worth service (5), security (7), net-worth integration (3), static frontend (4) |
+
+**Remaining risks (Faza 1 yakunida):**
+1. `loans` jadvali hali ham "eski riba modeli" — hech qanday kredit mahsulot
+   yo'q; strategik yo'nalish (halal) uchun bosim oshmoqda → Faza 4–5 rejada.
+2. Passport PII ochiq matnda (faqat policy) — encryption keyingi fazalarda.
+3. ML orphan-artifacts va Telegram bot DB TODO'lari ochiq (MEDIUM).
+4. Frontend E2E brauzer testi (Playwright/Puppeteer) hali avtomatlashtirilmagan.
