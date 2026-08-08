@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/style.css?v=8">
+<link rel="stylesheet" href="/static/css/style.css?v=9">
 </head>
 <body>
 
@@ -168,6 +168,10 @@
       <a href="#" class="nav-item" data-view="transactions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11"/><path d="M21 7l-3-3"/><path d="M21 7l-3 3"/><path d="M3 17h11"/><path d="M21 17l-3-3"/><path d="M21 17l-3 3"/></svg>
         <span>Tranzaksiyalar</span>
+      </a>
+      <a href="#" class="nav-item" data-view="cards">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
+        <span>Mening kartalarim</span>
       </a>
       <a href="#" class="nav-item" data-view="debts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M12 12v4"/><path d="M10 14h4"/></svg>
@@ -412,6 +416,82 @@
           <div id="transactions-list" class="tx-list"></div>
         </div>
       </section>
+
+      <!-- ============ MY CARDS ============ -->
+      <section id="view-cards" class="view hidden">
+        <!-- List view -->
+        <div id="cards-list-view">
+          <div class="card cards-hero">
+            <div class="cards-hero-text">
+              <h3>💳 Mening kartalarim</h3>
+              <p>Kartalaringizni boshqaring — AI tahlil, karta sog'lig'i va xarajatlar statistikasi har bir karta uchun avtomatik hisoblanadi.</p>
+            </div>
+            <button class="btn btn-primary" id="btn-add-card">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              Yangi karta
+            </button>
+          </div>
+          <div id="cards-grid" class="cards-grid"></div>
+        </div>
+
+        <!-- Detail view -->
+        <div id="card-detail-view" class="hidden">
+          <button class="btn btn-ghost" id="btn-cards-back">← Barcha kartalar</button>
+          <div id="card-detail-hero"></div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>🏥 Karta sog'lig'i (AI)</h3>
+              <div id="card-health-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-head-row">
+                <h3>🤖 AI tahlil</h3>
+                <button class="btn btn-outline btn-sm" id="btn-card-notify">🔔 Bildirishnoma</button>
+                <button class="btn btn-outline btn-sm" id="btn-card-adopt">🔗 Ulashilmaganlarni ulash</button>
+              </div>
+              <div id="card-insights" class="insight-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>🥧 Kategoriyalar (bu oy)</h3>
+              <div class="chart-wrap"><canvas id="chart-card-categories"></canvas></div>
+              <div id="card-categories-bars" class="cat-bars"></div>
+            </div>
+            <div class="card">
+              <h3>📈 Oylik dinamika</h3>
+              <div class="chart-wrap"><canvas id="chart-card-trend"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <h3>🛡 Xavfsizlik</h3>
+              <span class="badge badge-muted">Bank API integratsiyasigacha simulyatsiya</span>
+            </div>
+            <div id="card-security-panel" class="security-panel"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <h3>🧾 Karta tranzaksiyalari</h3>
+            </div>
+            <div class="toolbar">
+              <select id="card-tx-type" class="select">
+                <option value="">Barcha turlar</option>
+                <option value="income">Kirim</option>
+                <option value="expense">Chiqim</option>
+              </select>
+              <input type="search" id="card-tx-search" class="input" placeholder="Qidirish: merchant, kategoriya...">
+            </div>
+            <div id="card-transactions" class="tx-list"></div>
+            <div id="card-tx-pagination" class="pagination"></div>
+          </div>
+        </div>
+      </section>
+
 
       <!-- ============ DEBTS ============ -->
       <section id="view-debts" class="view hidden">
@@ -731,9 +811,128 @@
   </div>
 </div>
 
+<!-- ============ ADD CARD MODAL ============ -->
+<div id="card-modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>💳 Yangi karta qo'shish</h3>
+      <button type="button" class="btn-icon" id="card-modal-close" aria-label="Yopish">✕</button>
+    </div>
+    <form id="card-form" novalidate>
+      <div class="field">
+        <label>Karta nomi</label>
+        <input type="text" id="card-name" name="name" maxlength="100" placeholder="Asosiy karta">
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Tur</label>
+          <select id="card-type" name="card_type">
+            <option value="debit">Debit</option>
+            <option value="credit">Kredit</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tarmoq</label>
+          <select id="card-network" name="network">
+            <option value="">Tanlang...</option>
+            <option value="humo">Humo</option>
+            <option value="uzcard">Uzcard</option>
+            <option value="visa">Visa</option>
+            <option value="mastercard">Mastercard</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Bank nomi</label>
+        <input type="text" id="card-bank" name="bank_name" maxlength="120" placeholder="Kapitalbank">
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Oxirgi 4 ta raqam</label>
+          <input type="text" id="card-last4" name="last4" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234" required>
+        </div>
+        <div class="field">
+          <label>Karta egasi</label>
+          <input type="text" id="card-holder" name="card_holder" maxlength="150" placeholder="AKMAL AKMALOV">
+        </div>
+      </div>
+      <div class="field">
+        <label>Valyuta</label>
+        <select id="card-currency" name="currency">
+          <option value="UZS">UZS — so'm</option>
+          <option value="USD">USD</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Dizayn</label>
+        <div class="color-picker" id="card-color-picker">
+          <button type="button" class="color-dot active" data-color="indigo" title="Indigo"></button>
+          <button type="button" class="color-dot" data-color="violet" title="Binafsha"></button>
+          <button type="button" class="color-dot" data-color="emerald" title="Zumrad"></button>
+          <button type="button" class="color-dot" data-color="sunset" title="Quyosh botishi"></button>
+          <button type="button" class="color-dot" data-color="ocean" title="Okean"></button>
+          <button type="button" class="color-dot" data-color="slate" title="Slate"></button>
+        </div>
+        <input type="hidden" id="card-color" value="indigo">
+      </div>
+      <div class="form-check">
+        <input type="checkbox" id="card-default" name="is_default">
+        <label for="card-default">Asosiy karta qilish</label>
+      </div>
+      <div class="form-check">
+        <input type="checkbox" id="card-adopt" name="adopt_unlinked" checked>
+        <label for="card-adopt">Mavjud ulashilmagan tranzaksiyalarni bu kartaga ulash</label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="card-modal-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary" id="card-submit">Karta qo'shish</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ CARD SETTINGS MODAL ============ -->
+<div id="card-settings-modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>⚙️ Karta sozlamalari</h3>
+      <button type="button" class="btn-icon" id="card-settings-close" aria-label="Yopish">✕</button>
+    </div>
+    <form id="card-settings-form" novalidate>
+      <div class="field">
+        <label>Karta nomi</label>
+        <input type="text" id="settings-card-name" maxlength="100" placeholder="Asosiy karta" required>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Kunlik limit (so'm)</label>
+          <input type="number" id="settings-daily-limit" min="0" step="10000" placeholder="Limit yo'q">
+        </div>
+        <div class="field">
+          <label>Oylik limit (so'm)</label>
+          <input type="number" id="settings-monthly-limit" min="0" step="100000" placeholder="Limit yo'q">
+        </div>
+      </div>
+      <div class="form-check">
+        <input type="checkbox" id="settings-online">
+        <label for="settings-online">Onlayn to'lovlarga ruxsat</label>
+      </div>
+      <div class="form-check">
+        <input type="checkbox" id="settings-default">
+        <label for="settings-default">Asosiy karta qilish</label>
+      </div>
+      <p class="muted">Limitlar va to'lov ruxsatlari bank API integratsiyasigacha simulyatsiya sifatida saqlanadi.</p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="card-settings-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="toasts" class="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="/static/js/app.js?v=5"></script>
+<script src="/static/js/app.js?v=9"></script>
 </body>
 </html>

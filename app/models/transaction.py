@@ -43,6 +43,11 @@ class Transaction(Base):
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Optional link to the payment card the transaction was made with. Deleted
+    # cards leave the transaction intact (SET NULL) so history is preserved.
+    card_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payment_cards.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     transaction_date: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), index=True
     )
@@ -68,4 +73,5 @@ class Transaction(Base):
 
     user = relationship("User", back_populates="transactions")
     category_ref = relationship("Category")
+    card = relationship("PaymentCard", back_populates="transactions")
 

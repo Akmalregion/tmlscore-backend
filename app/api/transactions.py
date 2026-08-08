@@ -38,6 +38,7 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 def read_transactions(
     transaction_type: str | None = Query(default=None, description="income | expense"),
     category_id: int | None = Query(default=None),
+    card_id: int | None = Query(default=None, description="Filter by linked card"),
     date_from: datetime | None = Query(default=None),
     date_to: datetime | None = Query(default=None),
     min_amount: float | None = Query(default=None, ge=0),
@@ -58,6 +59,7 @@ def read_transactions(
         limit=limit,
         transaction_type=transaction_type,
         category_id=category_id,
+        card_id=card_id,
         date_from=date_from,
         date_to=date_to,
         min_amount=min_amount,

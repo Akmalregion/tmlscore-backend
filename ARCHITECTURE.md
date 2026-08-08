@@ -43,6 +43,7 @@ Rules of the layering:
 | Auth (JWT/RT)   | app/auth                       | ✅ Step 2 |
 | Users           | app/api/users, app/api/profile | ✅ Step 3 |
 | Transactions    | app/models/transaction         | ✅ Step 4 |
+| Cards           | app/api/cards, app/services/card_service | ✅ Step 10 |
 | CSV import      | app/api/imports, app/services/csv_import_service | ✅ Step 5 |
 | Dashboard       | app/api/dashboard, app/services/dashboard_service | ✅ Step 6 |
 | Credit score    | app/api/credit_scores, app/services/credit_score_service | ✅ Step 7 |
@@ -53,6 +54,7 @@ Rules of the layering:
 
 ```
 users ─┬─ transactions ── categories
+       ├─ payment_cards ── transactions (card_id, SET NULL)
        ├─ loans
        ├─ credit_scores
        ├─ ai_predictions
@@ -77,7 +79,12 @@ ml_models (model registry, standalone)
 - Every table carries `created_at`; mutable tables add `updated_at`.
 - `user_preferences` is a 1:1 table (unique `user_id`) auto-created with
   defaults on first read; `notifications` carries a `type` bucket (`score`,
-  `recommendation`, `loan`, `system`) plus an `is_read` flag and `read_at`.
+  `recommendation`, `loan`, `card`, `system`) plus an `is_read` flag and
+  `read_at`.
+- `payment_cards` stores only `last4` (+ optional masked number) — the full PAN
+  is never persisted; `transactions.card_id` links transactions to cards with
+  `ON DELETE SET NULL` so history survives card deletion. A composite index on
+  `(user_id, is_default)` enforces fast single-default lookups.
 - Additive, introspection-guarded Alembic migrations keep existing data safe.
 
 ## 4. Key technical decisions
@@ -103,4 +110,5 @@ ml_models (model registry, standalone)
 7. ✅ **Credit score engine** — 300–850 score + risk explanation
 8. ✅ **Recommendation engine** — AI advice + score improvement forecast
 9. ✅ **ML pipeline** — feature engineering, training, evaluation, versioning (LightGBM/XGBoost/CatBoost/sklearn backends)
-10. 🚧 **Tests, docs, deployment** — integration tests, quick-start guides, Docker image pinned to Python 3.13 with full ML stack
+10. ✅ **Cards** — payment card linking, security actions (freeze/lock), AI card-health score + insights, card analytics
+11. 🚧 **Tests, docs, deployment** — integration tests, quick-start guides, Docker image pinned to Python 3.13 with full ML stack

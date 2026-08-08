@@ -57,6 +57,30 @@ AI-powered financial intelligence and credit scoring platform.
     (`sort_by` + `order`), skip/limit pagination
   - Ownership-scoped everywhere: a user can never read or touch another
     user's transactions
+- **Cards module (Mening kartalarim)** ✅
+  - `GET/POST /cards`, `GET/PATCH/DELETE /cards/{id}` — link and manage your
+    cards; **ownership-scoped** (foreign cards are invisible → 404)
+  - **Security-first**: the full PAN is never collected or stored — only `last4`
+    (plus an optional masked number) is persisted, so a DB leak cannot expose
+    usable card data
+  - Single **default card** invariant per user; 6 card face designs, Humo /
+    Uzcard / Visa / Mastercard networks, debit/credit types, per-card currency
+  - **Security actions** (simulated until the bank API integration lands):
+    freeze/unfreeze, lock/unlock, daily/monthly spending limits and an
+    online-payments switch — the UI labels them as simulations
+  - `POST /cards/{id}/adopt` — link every currently-unlinked transaction to a
+    card; cards link to transactions via `card_id` (`SET NULL` when a card is
+    deleted, so transaction history survives)
+  - `GET /cards/{id}/analytics` — **AI card-health score (0–100)** from six
+    factors (income stability, spending behaviour, budget discipline, debt
+    ratio, savings rate, payment consistency), category breakdown with
+    month-over-month deltas, zero-filled monthly trend, a balance simulated
+    from linked transactions, and smart insights (budget exceeded/approaching,
+    large transaction, salary received, subscription detection, category
+    concentration, ...)
+  - `GET /cards/{id}/transactions` — paginated, filterable card history
+  - `POST /cards/{id}/send-notifications` — push the AI insights as in-app
+    notifications (deduplicated per 7-day window)
 - **CSV import module** ✅
   - `POST /imports/csv` — multipart upload of a `.csv` file with rows for
     `date, amount, type` (plus optional `merchant`, `category`, `description`)
@@ -278,6 +302,19 @@ pytest tests -v
 | GET    | `/transactions/{id}`     | Get one of my transactions                    |
 | PATCH  | `/transactions/{id}`     | Update one of my transactions                 |
 | DELETE | `/transactions/{id}`     | Delete one of my transactions                 |
+| GET    | `/cards`                 | List my cards (defaults first, newest first)  |
+| POST   | `/cards`                 | Link a card (only `last4` — no PAN)           |
+| GET    | `/cards/{id}`            | Get one of my cards                           |
+| PATCH  | `/cards/{id}`            | Update my card (limits, status, security)     |
+| DELETE | `/cards/{id}`            | Delete my card (transactions stay linked)     |
+| POST   | `/cards/{id}/freeze`     | Freeze card — simulated                       |
+| POST   | `/cards/{id}/unfreeze`   | Unfreeze card — simulated                     |
+| POST   | `/cards/{id}/lock`       | Lock card — simulated                         |
+| POST   | `/cards/{id}/unlock`     | Unlock card — simulated                       |
+| POST   | `/cards/{id}/adopt`      | Link all unlinked transactions to the card    |
+| GET    | `/cards/{id}/analytics`  | AI health score + insights + category stats   |
+| GET    | `/cards/{id}/transactions` | Paginated card transaction history          |
+| POST   | `/cards/{id}/send-notifications` | Push AI insights as notifications (dedup) |
 | POST   | `/imports/csv`           | Import transactions from a CSV file           |
 | GET    | `/imports`               | List my CSV import history                    |
 | GET    | `/imports/{id}`          | Get one import's metadata                     |
@@ -312,8 +349,10 @@ Interactive docs are available at `http://localhost:8000/docs`.
 (Dashboard — summary, monthly analytics, category breakdown) ✅, Step 7
 (Credit score engine — 300–850 score + risk explanation) ✅, Step 8
 (Recommendation engine — personalized advice + score improvement forecast) ✅
-and Step 9 (ML pipeline — feature engineering, training, evaluation, model
-versioning) ✅ complete. Step 10 (tests, docs, deployment) in progress —
-full test suite passing, quick-start demo + seed scripts added, Docker image
-pinned to the tested Python 3.13 runtime.
+Step 9 (ML pipeline — feature engineering, training, evaluation, model
+versioning) ✅ and Step 10 (Cards module — Mening kartalarim: card linking,
+security actions, AI card-health score + insights) ✅ complete. Step 11
+(tests, docs, deployment) in progress — full test suite passing (236 tests),
+quick-start demo + seed scripts added, Docker image pinned to the tested
+Python 3.13 runtime.
 

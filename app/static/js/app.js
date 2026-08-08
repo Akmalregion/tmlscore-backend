@@ -290,6 +290,7 @@ const I18N_TITLES = {
     dashboard: 'Bosh sahifa',
     score: 'Kredit ball',
     transactions: 'Tranzaksiyalar',
+    cards: 'Mening kartalarim',
     debts: 'Qarzlar monitoringi',
     savings: 'Credit Builder & Jamg\'arma',
     sms: 'SMS Import',
@@ -302,6 +303,7 @@ const I18N_TITLES = {
     dashboard: 'Главная страница',
     score: 'Кредитный балл',
     transactions: 'Транзакции',
+    cards: 'Мои карты',
     debts: 'Мониторинг долгов',
     savings: 'Credit Builder и Накопления',
     sms: 'SMS Импорт',
@@ -314,6 +316,7 @@ const I18N_TITLES = {
     dashboard: 'Dashboard',
     score: 'Credit Score',
     transactions: 'Transactions',
+    cards: 'My Cards',
     debts: 'Debt Tracker',
     savings: 'Credit Builder & Savings',
     sms: 'SMS Import',
@@ -365,6 +368,7 @@ const VIEW_LOADERS = {
   dashboard: loadDashboard,
   score: loadScore,
   transactions: loadTransactions,
+  cards: loadCards,
   debts: loadDebts,
   savings: loadSavings,
   sms: loadSMS,
@@ -1242,6 +1246,35 @@ function init() {
   $('#goal-form').addEventListener('submit', submitGoal);
   $('#goal-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeGoalModal(); });
 
+  /* Cards: list + modals */
+  const btnAddCard = $('#btn-add-card');
+  if (btnAddCard) btnAddCard.addEventListener('click', openCardModal);
+  $('#card-modal-close').addEventListener('click', closeCardModal);
+  $('#card-modal-cancel').addEventListener('click', closeCardModal);
+  $('#card-form').addEventListener('submit', submitCard);
+  $('#card-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCardModal(); });
+  $('#card-settings-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCardSettings(); });
+  $('#card-settings-close').addEventListener('click', closeCardSettings);
+  $('#card-settings-cancel').addEventListener('click', closeCardSettings);
+  $('#card-settings-form').addEventListener('submit', submitCardSettings);
+  const btnCardsBack = $('#btn-cards-back');
+  if (btnCardsBack) btnCardsBack.addEventListener('click', loadCards);
+  const cardTxType = $('#card-tx-type');
+  if (cardTxType) cardTxType.addEventListener('change', (e) => { CARDS_STATE.type = e.target.value; CARDS_STATE.page = 1; loadCardTransactions(); });
+  const cardTxSearch = $('#card-tx-search');
+  if (cardTxSearch) cardTxSearch.addEventListener('input', debounce((e) => { CARDS_STATE.search = e.target.value.trim(); CARDS_STATE.page = 1; loadCardTransactions(); }, 350));
+  const btnCardNotify = $('#btn-card-notify');
+  if (btnCardNotify) btnCardNotify.addEventListener('click', sendCardNotifications);
+  const btnCardAdopt = $('#btn-card-adopt');
+  if (btnCardAdopt) btnCardAdopt.addEventListener('click', adoptCardTransactions);
+  $$('#card-color-picker .color-dot').forEach((dot) => {
+    dot.addEventListener('click', () => {
+      $$('#card-color-picker .color-dot').forEach((d) => d.classList.remove('active'));
+      dot.classList.add('active');
+      $('#card-color').value = dot.dataset.color;
+    });
+  });
+
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
       if (THEME_LS.get() === 'system') applyTheme('system');
@@ -1249,7 +1282,7 @@ function init() {
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeTxModal(); closeDebtModal(); closeGoalModal(); }
+    if (e.key === 'Escape') { closeTxModal(); closeDebtModal(); closeGoalModal(); closeCardModal(); closeCardSettings(); }
   });
 }
 
@@ -1562,4 +1595,512 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+
+/* ---------- CARDS (Mening kartalarim) ---------- */
+const CARDS_STATE = { current: null, type: '', search: '', page: 1, perPage: 10, total: 0, list: [] };
+
+const CARD_STATUS_LABELS = { active: 'Faol', frozen: 'Muzlatilgan', locked: 'Qulflangan', closed: 'Yopilgan' };
+const CARD_TYPE_LABELS = { debit: 'Debit', credit: 'Kredit' };
+const NETWORK_LABELS = { humo: 'Humo', uzcard: 'Uzcard', visa: 'Visa', mastercard: 'Mastercard' };
+const HEALTH_BAND_LABELS = { excellent: "A'lo", good: 'Yaxshi', average: "O'rtacha", needs_improvement: 'Yaxshilash kerak' };
+
+const CARD_ICON_CHIP =
+  '<svg viewBox="0 0 24 24" width="22" height="18" fill="none" aria-hidden="true">' +
+  '<rect x="2" y="4" width="20" height="16" rx="3" fill="rgba(255,255,255,0.92)"/>' +
+  '<rect x="7" y="8" width="10" height="8" rx="1.5" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="1.2"/>' +
+  '<path d="M9 8v8M12 8v8M15 8v8M7 11h10M7 14h10" stroke="rgba(0,0,0,0.45)" stroke-width="1"/></svg>';
+const CARD_ICON_CONTACTLESS =
+  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">' +
+  '<path d="M7.5 9.5a4.5 4.5 0 0 1 0 5"/><path d="M11 7a9 9 0 0 1 0 10"/><path d="M14.5 4.5a13 13 0 0 1 0 15"/></svg>';
+
+function cardMasked(c) {
+  return c.masked_number || '\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 ' + c.last4;
+}
+
+async function loadCards() {
+  CARDS_STATE.current = null;
+  CARDS_STATE.page = 1;
+  const listView = $('#cards-list-view');
+  const detailView = $('#card-detail-view');
+  if (listView) listView.classList.remove('hidden');
+  if (detailView) detailView.classList.add('hidden');
+  try {
+    const data = await API.get('/cards');
+    CARDS_STATE.list = data.items || [];
+    renderCardsGrid();
+  } catch (err) {
+    toast(err.message || 'Kartalarni yuklashda xatolik', 'error');
+  }
+}
+
+function cardFaceHTML(c) {
+  const statusBadge = c.status !== 'active'
+    ? `<span class="cf-status cf-status-${c.status}">${CARD_STATUS_LABELS[c.status] || c.status}</span>`
+    : '';
+  const defaultBadge = c.is_default ? '<span class="cf-default">★ Asosiy</span>' : '';
+  return `<div class="card-face ${c.color}${c.status !== 'active' ? ' cf-dimmed' : ''}" onclick="openCard(${c.id})" role="button" tabindex="0">
+      <div class="cf-top">
+        <span class="cf-network">${NETWORK_LABELS[c.network] || (c.network || 'CARD').toUpperCase()}</span>
+        <span class="cf-chip-svg">${CARD_ICON_CONTACTLESS}</span>
+      </div>
+      <div class="cf-chip">${CARD_ICON_CHIP}</div>
+      <div class="cf-number">${cardMasked(c)}</div>
+      <div class="cf-bottom">
+        <div class="cf-col">
+          <div class="cf-label">Karta egasi</div>
+          <div class="cf-holder">${c.card_holder || '—'}</div>
+        </div>
+        <div class="cf-col">
+          <div class="cf-label">Bank</div>
+          <div class="cf-bank">${c.bank_name || '—'}</div>
+        </div>
+      </div>
+      ${statusBadge}${defaultBadge}
+      <div class="cf-actions">
+        <button class="cf-btn" title="Sozlamalar" onclick="event.stopPropagation();openCardSettings(${c.id})">⚙</button>
+        <button class="cf-btn" title="O'chirish" onclick="event.stopPropagation();deleteCard(${c.id})">🗑</button>
+        ${c.is_default ? '' : `<button class="cf-btn" title="Asosiy karta qilish" onclick="event.stopPropagation();setDefaultCard(${c.id})">★</button>`}
+      </div>
+      <div class="cf-tx-count">${c.linked_transaction_count || 0} tranzaksiya</div>
+    </div>`;
+}
+
+function renderCardsGrid() {
+  const grid = $('#cards-grid');
+  if (!grid) return;
+  const cards = CARDS_STATE.list;
+  if (!cards.length) {
+    grid.innerHTML = '<div class="empty-state card">Hozircha karta yo\'q. Birinchi kartangizni qo\'shing — AI tahlil darhol boshlanadi. 💳</div>';
+    return;
+  }
+  grid.innerHTML = cards.map(cardFaceHTML).join('');
+}
+
+async function openCard(id) {
+  CARDS_STATE.current = id;
+  CARDS_STATE.type = '';
+  CARDS_STATE.search = '';
+  CARDS_STATE.page = 1;
+  const searchEl = $('#card-tx-search');
+  if (searchEl) searchEl.value = '';
+  const typeEl = $('#card-tx-type');
+  if (typeEl) typeEl.value = '';
+  const listView = $('#cards-list-view');
+  const detailView = $('#card-detail-view');
+  if (listView) listView.classList.add('hidden');
+  if (detailView) detailView.classList.remove('hidden');
+  const card = CARDS_STATE.list.find((c) => c.id === id);
+  if (card) {
+    renderCardHero(card);
+    renderCardSecurity(card);
+  }
+  if (detailView) detailView.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  await Promise.all([loadCardAnalytics(), loadCardTransactions()]);
+}
+
+
+function renderCardHero(card) {
+  const hero = $('#card-detail-hero');
+  if (!hero) return;
+  const statusBadge = card.status !== 'active'
+    ? `<span class="cf-status cf-status-${card.status}">${CARD_STATUS_LABELS[card.status]}</span>`
+    : '';
+  hero.innerHTML = `
+    <div class="card-detail-grid">
+      <div class="card-face lg ${card.color}${card.status !== 'active' ? ' cf-dimmed' : ''}">
+        <div class="cf-top">
+          <span class="cf-network">${NETWORK_LABELS[card.network] || (card.network || 'CARD').toUpperCase()}</span>
+          <span class="cf-chip-svg">${CARD_ICON_CONTACTLESS}</span>
+        </div>
+        <div class="cf-chip">${CARD_ICON_CHIP}</div>
+        <div class="cf-number">${cardMasked(card)}</div>
+        <div class="cf-bottom">
+          <div class="cf-col">
+            <div class="cf-label">Karta egasi</div>
+            <div class="cf-holder">${card.card_holder || '—'}</div>
+          </div>
+          <div class="cf-col">
+            <div class="cf-label">Bank</div>
+            <div class="cf-bank">${card.bank_name || '—'}</div>
+          </div>
+        </div>
+        ${statusBadge}
+      </div>
+      <div class="card-detail-meta">
+        <div class="card-head-row">
+          <h3>${card.name}</h3>
+          ${card.is_default
+            ? '<span class="badge badge-primary">★ Asosiy</span>'
+            : `<button class="btn btn-outline btn-sm" onclick="setDefaultCard(${card.id})">Asosiy qilish</button>`}
+        </div>
+        <p class="muted">${CARD_TYPE_LABELS[card.card_type] || card.card_type} · ${card.currency} · ${card.bank_name || 'Bank noma\'lum'}</p>
+        <div id="card-stats-tiles" class="card-detail-stats"></div>
+        <div class="btn-row">
+          <button class="btn btn-outline btn-sm" onclick="openCardSettings(${card.id})">⚙️ Sozlamalar</button>
+          <button class="btn btn-outline btn-sm" onclick="deleteCard(${card.id})">🗑 O'chirish</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCardStats(s) {
+  const tilesEl = $('#card-stats-tiles');
+  if (!tilesEl) return;
+  const tiles = [
+    { label: 'Joriy balans', value: fmtMoney(s.current_balance), hint: 'Simulyatsiya', tone: s.current_balance >= 0 ? 'pos' : 'neg' },
+    { label: 'Bugungi xarajat', value: fmtMoney(s.today_spending) },
+    { label: 'Haftalik xarajat', value: fmtMoney(s.weekly_spending) },
+    { label: 'Oylik xarajat', value: fmtMoney(s.monthly_spending) },
+    { label: "O'rtacha tranzaksiya", value: fmtMoney(s.average_transaction) },
+    { label: 'Tranzaksiyalar soni', value: String(s.transaction_count) },
+  ];
+  tilesEl.innerHTML = tiles.map((t) => `
+    <div class="stat-tile">
+      <div class="stat-label">${t.label}</div>
+      <div class="stat-value ${t.tone || ''}">${t.value}</div>
+      ${t.hint ? `<div class="stat-hint">${t.hint}</div>` : ''}
+    </div>`).join('');
+}
+
+async function loadCardAnalytics() {
+  const id = CARDS_STATE.current;
+  if (!id) return;
+  try {
+    const a = await API.get(`/cards/${id}/analytics`);
+    renderCardStats(a.spending);
+    renderCardHealth(a.health);
+    renderCardInsights(a.insights);
+    renderCardCategories(a.categories);
+    renderCardTrend(a.monthly_trend);
+  } catch (err) {
+    toast(err.message || "Karta tahlilini yuklashda xatolik", 'error');
+  }
+}
+
+
+function renderCardHealth(h) {
+  const box = $('#card-health-box');
+  if (!box) return;
+  const tone = h.band === 'excellent' ? 'pos' : h.band === 'good' ? 'good' : h.band === 'average' ? 'warn' : 'neg';
+  const factors = (h.factors || []).map((f) => `
+    <div class="health-factor">
+      <div class="health-factor-head"><span>${esc(f.label)}</span><b>${f.value}</b></div>
+      <div class="health-bar"><i class="health-bar-fill level-${f.status}" style="width:${f.value}%"></i></div>
+    </div>`).join('');
+  box.innerHTML = `
+    <div class="health-score">
+      <div class="health-ring ${tone}" style="--score:${Math.round(h.score * 3.6)}deg">
+        <div class="health-ring-inner"><b>${h.score}</b><span>/100</span></div>
+      </div>
+      <div>
+        <div class="health-band">${HEALTH_BAND_LABELS[h.band] || h.band}</div>
+        <p class="muted">AI 6 omil bo'yicha hisoblaydi: daromad barqarorligi, sarflash xulq-atvori, limitga rioya, qarz nisbati, tejamkorlik va to'lov izchilligi.</p>
+      </div>
+    </div>
+    <div class="health-factors">${factors}</div>`;
+}
+
+function renderCardInsights(list) {
+  const box = $('#card-insights');
+  if (!box) return;
+  if (!list || !list.length) {
+    box.innerHTML = '<div class="empty-state">Insight\'lar yo\'q — karta bo\'yicha tranzaksiyalar qo\'shing.</div>';
+    return;
+  }
+  box.innerHTML = list.map((i) => `
+    <div class="insight-card ${i.kind}">
+      <div class="insight-icon">${i.icon}</div>
+      <div class="insight-body">
+        <div class="insight-title">${esc(i.title)}</div>
+        <div class="insight-desc">${esc(i.description)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function renderCardCategories(items) {
+  const bars = $('#card-categories-bars');
+  if (!bars) return;
+  if (!items || !items.length) {
+    bars.innerHTML = '<div class="empty-state">Bu oy kategoriya bo\'yicha xarajatlar yo\'q.</div>';
+    if (window.Chart && charts['chart-card-categories']) charts['chart-card-categories'].destroy();
+    return;
+  }
+  const top = items.slice(0, 8);
+  bars.innerHTML = top.map((c) => `
+    <div class="cat-bar">
+      <div class="cat-bar-head"><span>${esc(c.category_name)}</span><b>${fmtMoney(c.amount)}</b></div>
+      <div class="cat-bar-track"><i class="cat-bar-fill" style="width:${Math.min(100, Number(c.percentage))}%"></i></div>
+    </div>`).join('');
+  if (window.Chart) {
+    makeChart('chart-card-categories', () => {
+      const palette = CAT_PALETTE || ['#6366f1', '#8b5cf6', '#10b981', '#f59e0b', '#06b6d4', '#ef4444', '#84cc16', '#ec4899'];
+      return {
+        type: 'doughnut',
+        data: {
+          labels: top.map((c) => c.category_name),
+          datasets: [{ data: top.map((c) => Number(c.amount)), backgroundColor: palette, borderWidth: 0 }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { display: true, position: 'bottom', labels: { boxWidth: 10, usePointStyle: true } },
+          },
+        },
+      };
+    });
+  }
+}
+
+function renderCardTrend(trend) {
+  if (!window.Chart) return;
+  makeChart('chart-card-trend', () => ({
+    type: 'bar',
+    data: {
+      labels: trend.months || [],
+      datasets: [
+        { label: 'Kirim', data: (trend.income || []).map(Number), backgroundColor: 'rgba(16,185,129,0.75)', borderRadius: 4 },
+        { label: 'Chiqim', data: (trend.expense || []).map(Number), backgroundColor: 'rgba(99,102,241,0.75)', borderRadius: 4 },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, ticks: { callback: (v) => (Math.abs(v) >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : Math.abs(v) >= 1000 ? (v / 1000).toFixed(0) + 'K' : v) } },
+      },
+      plugins: { legend: { display: true, position: 'bottom' } },
+    },
+  }));
+}
+
+
+async function loadCardTransactions() {
+  const id = CARDS_STATE.current;
+  const listEl = $('#card-transactions');
+  if (!id || !listEl) return;
+  const params = new URLSearchParams({ skip: (CARDS_STATE.page - 1) * CARDS_STATE.perPage, limit: CARDS_STATE.perPage });
+  if (CARDS_STATE.type) params.set('transaction_type', CARDS_STATE.type);
+  if (CARDS_STATE.search) params.set('search', CARDS_STATE.search);
+  try {
+    const data = await API.get(`/cards/${id}/transactions?${params.toString()}`);
+    CARDS_STATE.total = data.total || 0;
+    renderCardTransactions(data.items || []);
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-state">${esc(err.message || 'Xatolik')}</div>`;
+  }
+}
+
+function renderCardTransactions(items) {
+  const listEl = $('#card-transactions');
+  if (!listEl) return;
+  if (!items.length) {
+    listEl.innerHTML = '<div class="empty-state">Karta bo\'yicha tranzaksiyalar yo\'q.</div>';
+  } else {
+    listEl.innerHTML = items.map((t) => `
+      <div class="tx-row">
+        <div class="tx-cat">${esc(t.category || '—')}</div>
+        <div class="tx-main">
+          <div class="tx-merchant">${esc(t.merchant_name || '—')}</div>
+          <div class="tx-sub">${fmtDate(t.transaction_date)}${t.source === 'csv' ? ' · CSV' : ''}</div>
+        </div>
+        <div class="tx-amount ${t.transaction_type === 'income' ? 'income' : 'expense'}">
+          ${t.transaction_type === 'income' ? '+' : '−'}${fmtMoney(t.amount)}
+        </div>
+      </div>`).join('');
+  }
+  const totalPages = Math.max(1, Math.ceil(CARDS_STATE.total / CARDS_STATE.perPage));
+  const pagEl = $('#card-tx-pagination');
+  if (pagEl) {
+    pagEl.innerHTML = `
+      <button class="btn btn-ghost btn-sm" ${CARDS_STATE.page <= 1 ? 'disabled' : ''} onclick="cardTxPage(${CARDS_STATE.page - 1})">←</button>
+      <span class="pagination-info">${CARDS_STATE.page} / ${totalPages}</span>
+      <button class="btn btn-ghost btn-sm" ${CARDS_STATE.page >= totalPages ? 'disabled' : ''} onclick="cardTxPage(${CARDS_STATE.page + 1})">→</button>`;
+  }
+}
+
+function cardTxPage(page) {
+  if (page < 1) return;
+  CARDS_STATE.page = page;
+  loadCardTransactions();
+}
+
+
+function renderCardSecurity(card) {
+  const panel = $('#card-security-panel');
+  if (!panel) return;
+  const isActive = card.status === 'active';
+  const isFrozen = card.status === 'frozen';
+  const isLocked = card.status === 'locked';
+  panel.innerHTML = `
+    <div class="security-row">
+      <div class="security-info">
+        <b>${isFrozen ? '❄️ Muzlatilgan' : isLocked ? '🔒 Qulflangan' : '🟢 Faol'}</b>
+        <span class="muted">Karta holati: ${CARD_STATUS_LABELS[card.status] || card.status}</span>
+      </div>
+      <div class="btn-row">
+        ${isActive ? `<button class="btn btn-outline btn-sm" onclick="cardStatusAction(${card.id},'freeze')">❄️ Muzlatish</button>` : ''}
+        ${isFrozen ? `<button class="btn btn-outline btn-sm" onclick="cardStatusAction(${card.id},'unfreeze')">☀️ Muzdan tushirish</button>` : ''}
+        ${!isLocked ? `<button class="btn btn-outline btn-sm" onclick="cardStatusAction(${card.id},'lock')">🔒 Qulflash</button>` : ''}
+        ${isLocked ? `<button class="btn btn-outline btn-sm" onclick="cardStatusAction(${card.id},'unlock')">🔓 Qulfni ochish</button>` : ''}
+      </div>
+    </div>
+    <div class="security-grid">
+      <div class="security-item">
+        <span class="muted">Kunlik limit</span>
+        <b>${card.daily_spending_limit != null ? fmtMoney(card.daily_spending_limit) : 'Limit yo\'q'}</b>
+      </div>
+      <div class="security-item">
+        <span class="muted">Oylik limit</span>
+        <b>${card.monthly_spending_limit != null ? fmtMoney(card.monthly_spending_limit) : 'Limit yo\'q'}</b>
+      </div>
+      <div class="security-item">
+        <span class="muted">Onlayn to'lovlar</span>
+        <b>${card.allow_online ? 'Ruxsat berilgan' : 'Taqiqlangan'}</b>
+      </div>
+    </div>
+    <p class="muted">⚠️ Freeze/lock/limit holatlari bank API integratsiyasigacha TMLScore tomonidan simulyatsiya qilinadi.</p>`;
+}
+
+async function setDefaultCard(id) {
+  try {
+    await API.post(`/cards/${id}/set-default`);
+    toast('Karta asosiy qilindi', 'success');
+    await loadCards();
+    if (CARDS_STATE.current === id) {
+      const data = await API.get('/cards');
+      CARDS_STATE.list = data.items || [];
+      const card = CARDS_STATE.list.find((c) => c.id === id);
+      if (card) renderCardHero(card);
+    }
+  } catch (err) { toast(err.message || 'Xatolik', 'error'); }
+}
+
+async function deleteCard(id) {
+  if (!confirm(`"${(CARDS_STATE.list.find((c) => c.id === id) || {}).name || 'Karta'}" o'chirilsinmi? Tranzaksiyalar saqlanadi.`)) return;
+  try {
+    await API.del(`/cards/${id}`);
+    toast('Karta o\'chirildi', 'success');
+    await loadCards();
+  } catch (err) { toast(err.message || 'Xatolik', 'error'); }
+}
+
+async function cardStatusAction(id, action) {
+  try {
+    const updated = await API.post(`/cards/${id}/${action}`);
+    toast('Holat yangilandi', 'success');
+    const idx = CARDS_STATE.list.findIndex((c) => c.id === id);
+    if (idx >= 0) CARDS_STATE.list[idx] = updated;
+    if (CARDS_STATE.current === id) {
+      renderCardHero(updated);
+      renderCardSecurity(updated);
+    } else {
+      renderCardsGrid();
+    }
+  } catch (err) { toast(err.message || 'Xatolik', 'error'); }
+}
+
+async function adoptCardTransactions() {
+  const id = CARDS_STATE.current;
+  if (!id) return;
+  try {
+    const res = await API.post(`/cards/${id}/adopt`);
+    toast(`${res.linked_count} ta tranzaksiya kartaga ulandi`, 'success');
+    await Promise.all([loadCardAnalytics(), loadCardTransactions()]);
+  } catch (err) { toast(err.message || 'Xatolik', 'error'); }
+}
+
+async function sendCardNotifications() {
+  const id = CARDS_STATE.current;
+  if (!id) return;
+  try {
+    const res = await API.post(`/cards/${id}/send-notifications`);
+    if (res.sent_count > 0) toast(`${res.sent_count} ta smart-bildirishnoma yuborildi`, 'success');
+    else toast('Yangi bildirishnomalar yo\'q (7 kun ichida allaqachon yuborilgan)', 'info');
+  } catch (err) { toast(err.message || 'Xatolik', 'error'); }
+}
+
+
+function openCardModal() {
+  $('#card-modal-backdrop').classList.remove('hidden');
+  const form = $('#card-form');
+  form.reset();
+  $('#card-name').value = `Karta ${(CARDS_STATE.list.length || 0) + 1}`;
+  $('#card-color').value = 'indigo';
+  $$('#card-color-picker .color-dot').forEach((d, i) => d.classList.toggle('active', i === 0));
+  setTimeout(() => $('#card-last4').focus(), 50);
+}
+
+function closeCardModal() {
+  $('#card-modal-backdrop').classList.add('hidden');
+}
+
+async function submitCard(e) {
+  e.preventDefault();
+  const last4 = $('#card-last4').value.trim();
+  if (!/^\d{4}$/.test(last4)) {
+    toast('Oxirgi 4 ta raqam faqat raqamlardan iborat bo\'lishi kerak (masalan: 1234)', 'error');
+    return;
+  }
+  const payload = {
+    name: $('#card-name').value.trim(),
+    card_type: $('#card-type').value,
+    network: $('#card-network').value || null,
+    bank_name: $('#card-bank').value.trim() || null,
+    last4,
+    card_holder: $('#card-holder').value.trim() || null,
+    currency: $('#card-currency').value,
+    color: $('#card-color').value,
+    is_default: $('#card-default').checked,
+    adopt_unlinked: $('#card-adopt').checked,
+  };
+  try {
+    await API.post('/cards', payload);
+    closeCardModal();
+    toast('Karta muvaffaqiyatli qo\'shildi', 'success');
+    await loadCards();
+  } catch (err) { toast(err.message || 'Karta qo\'shishda xatolik', 'error'); }
+}
+
+async function openCardSettings(id) {
+  const card = CARDS_STATE.list.find((c) => c.id === id);
+  if (!card) return;
+  $('#settings-card-name').value = card.name || '';
+  $('#settings-daily-limit').value = card.daily_spending_limit != null ? card.daily_spending_limit : '';
+  $('#settings-monthly-limit').value = card.monthly_spending_limit != null ? card.monthly_spending_limit : '';
+  $('#settings-online').checked = !!card.allow_online;
+  $('#settings-default').checked = !!card.is_default;
+  $('#card-settings-form').dataset.cardId = String(id);
+  $('#card-settings-modal-backdrop').classList.remove('hidden');
+}
+
+function closeCardSettings() {
+  $('#card-settings-modal-backdrop').classList.add('hidden');
+}
+
+async function submitCardSettings(e) {
+  e.preventDefault();
+  const id = Number($('#card-settings-form').dataset.cardId);
+  const payload = {
+    name: $('#settings-card-name').value.trim(),
+    daily_spending_limit: $('#settings-daily-limit').value === '' ? null : Number($('#settings-daily-limit').value),
+    monthly_spending_limit: $('#settings-monthly-limit').value === '' ? null : Number($('#settings-monthly-limit').value),
+    allow_online: $('#settings-online').checked,
+    is_default: $('#settings-default').checked,
+  };
+  try {
+    const updated = await API.patch(`/cards/${id}`, payload);
+    closeCardSettings();
+    toast('Sozlamalar saqlandi', 'success');
+    const idx = CARDS_STATE.list.findIndex((c) => c.id === id);
+    if (idx >= 0) CARDS_STATE.list[idx] = updated;
+    if (CARDS_STATE.current === id) {
+      renderCardHero(updated);
+      renderCardSecurity(updated);
+    } else {
+      renderCardsGrid();
+    }
+  } catch (err) { toast(err.message || 'Saqlashda xatolik', 'error'); }
+}
 

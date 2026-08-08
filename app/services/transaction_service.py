@@ -39,6 +39,7 @@ def list_transactions(
     limit: int = 50,
     transaction_type: str | None = None,
     category_id: int | None = None,
+    card_id: int | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     min_amount: float | None = None,
@@ -52,6 +53,7 @@ def list_transactions(
     filters = {
         "transaction_type": transaction_type,
         "category_id": category_id,
+        "card_id": card_id,
         "date_from": date_from,
         "date_to": date_to,
         "min_amount": min_amount,
@@ -91,6 +93,8 @@ def create_transaction(
     )
     if data.category_id is not None:
         _validate_category_access(db, user_id, data.category_id)
+    if data.card_id is not None:
+        _validate_card_access(db, user_id, data.card_id)
 
     # The transaction date is resolved in Python (falling back to "now") so the
     # de-duplication hash is deterministic even when the client omits the date.
@@ -127,6 +131,8 @@ def update_transaction(
     )
     if "category_id" in values and values["category_id"] is not None:
         _validate_category_access(db, user_id, values["category_id"])
+    if values.get("card_id") is not None:
+        _validate_card_access(db, user_id, values["card_id"])
 
     # Recompute the de-duplication hash whenever the fields it depends on change.
     if any(key in values for key in ("transaction_date", "amount", "merchant_name")):
@@ -203,3 +209,16 @@ def _validate_category_access(
         raise TransactionValidationError(
             "Category not found or not accessible"
         )
+
+
+def _validate_card_access(
+    db: Session,
+    user_id: int,
+    card_id: int,
+) -> None:
+    """Ensure the card exists and belongs to the user."""
+    from app.repositories.card_repository import CardRepository
+
+    card = CardRepository(db).get_for_user(user_id, card_id)
+    if card is None:
+        raise TransactionValidationError("Card not found or not accessible")

@@ -63,6 +63,9 @@ class User(Base):
         "RefreshToken", back_populates="user", cascade="all, delete-orphan"
     )
     categories = relationship("Category", back_populates="user")
+    cards = relationship(
+        "PaymentCard", back_populates="user", cascade="all, delete-orphan"
+    )
     preference = relationship(
         "UserPreference",
         back_populates="user",

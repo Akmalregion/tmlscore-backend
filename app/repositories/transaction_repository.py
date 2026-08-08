@@ -35,6 +35,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         limit: int = 50,
         transaction_type: str | None = None,
         category_id: int | None = None,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         min_amount: float | None = None,
@@ -48,6 +49,7 @@ class TransactionRepository(BaseRepository[Transaction]):
             user_id,
             transaction_type=transaction_type,
             category_id=category_id,
+            card_id=card_id,
             date_from=date_from,
             date_to=date_to,
             min_amount=min_amount,
@@ -73,6 +75,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         *,
         transaction_type: str | None = None,
         category_id: int | None = None,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         min_amount: float | None = None,
@@ -84,6 +87,7 @@ class TransactionRepository(BaseRepository[Transaction]):
             user_id,
             transaction_type=transaction_type,
             category_id=category_id,
+            card_id=card_id,
             date_from=date_from,
             date_to=date_to,
             min_amount=min_amount,
@@ -120,6 +124,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         user_id: int,
         *,
         category_id: int | None = None,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
     ) -> dict:
@@ -130,6 +135,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         query = self._scoped_query(
             user_id,
             category_id=category_id,
+            card_id=card_id,
             date_from=date_from,
             date_to=date_to,
         )
@@ -159,6 +165,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         self,
         user_id: int,
         *,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
     ) -> list[tuple[str, str, Decimal, int]]:
@@ -176,6 +183,8 @@ class TransactionRepository(BaseRepository[Transaction]):
             func.sum(Transaction.amount),
             func.count(Transaction.id),
         ).filter(Transaction.user_id == user_id)
+        if card_id is not None:
+            query = query.filter(Transaction.card_id == card_id)
         if date_from is not None:
             query = query.filter(Transaction.transaction_date >= date_from)
         if date_to is not None:
@@ -193,6 +202,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         user_id: int,
         *,
         transaction_type: str,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
     ) -> list[tuple[str, int | None, Decimal, int]]:
@@ -219,6 +229,8 @@ class TransactionRepository(BaseRepository[Transaction]):
                 Transaction.transaction_type == transaction_type,
             )
         )
+        if card_id is not None:
+            query = query.filter(Transaction.card_id == card_id)
         if date_from is not None:
             query = query.filter(Transaction.transaction_date >= date_from)
         if date_to is not None:
@@ -231,12 +243,49 @@ class TransactionRepository(BaseRepository[Transaction]):
             for name, category_id, amount, count in query.all()
         ]
 
+    def recurring_merchants_for_user(
+        self,
+        user_id: int,
+        *,
+        card_id: int | None = None,
+        date_from: datetime | None = None,
+        min_occurrences: int = 2,
+    ) -> list[tuple[str, int]]:
+        """Return ``(merchant_name, count)`` for repeated expense merchants.
+
+        A merchant appearing at least ``min_occurrences`` times in the window
+        is treated as a likely subscription / recurring payment (Netflix,
+        Spotify, monthly gym fee, ...).
+        """
+        query = (
+            self.db.query(
+                Transaction.merchant_name,
+                func.count(Transaction.id),
+            )
+            .filter(
+                Transaction.user_id == user_id,
+                Transaction.merchant_name.isnot(None),
+                Transaction.transaction_type == "expense",
+            )
+        )
+        if card_id is not None:
+            query = query.filter(Transaction.card_id == card_id)
+        if date_from is not None:
+            query = query.filter(Transaction.transaction_date >= date_from)
+        query = (
+            query.group_by(Transaction.merchant_name)
+            .having(func.count(Transaction.id) >= min_occurrences)
+            .order_by(func.count(Transaction.id).desc())
+        )
+        return [(name, int(count)) for name, count in query.all()]
+
     def _scoped_query(
         self,
         user_id: int,
         *,
         transaction_type: str | None = None,
         category_id: int | None = None,
+        card_id: int | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         min_amount: float | None = None,
@@ -249,6 +298,8 @@ class TransactionRepository(BaseRepository[Transaction]):
             query = query.filter(Transaction.transaction_type == transaction_type)
         if category_id is not None:
             query = query.filter(Transaction.category_id == category_id)
+        if card_id is not None:
+            query = query.filter(Transaction.card_id == card_id)
         if date_from is not None:
             query = query.filter(Transaction.transaction_date >= date_from)
         if date_to is not None:

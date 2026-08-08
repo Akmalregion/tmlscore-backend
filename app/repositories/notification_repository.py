@@ -71,6 +71,28 @@ class NotificationRepository(BaseRepository[Notification]):
         self.db.refresh(notification)
         return notification
 
+    def recent_by_title(
+        self,
+        user_id: int,
+        title: str,
+        since: datetime,
+    ) -> Notification | None:
+        """Return a matching notification created after ``since``, if any.
+
+        Used to keep generated smart notifications idempotent: the same
+        insight is not delivered twice within the deduplication window.
+        """
+        return (
+            self.db.query(Notification)
+            .filter(
+                Notification.user_id == user_id,
+                Notification.title == title,
+                Notification.created_at >= since,
+            )
+            .order_by(Notification.created_at.desc())
+            .first()
+        )
+
     def mark_read(self, notification: Notification) -> Notification:
         """Mark a single notification as read (idempotent)."""
         if not notification.is_read:

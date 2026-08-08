@@ -12,6 +12,7 @@ from .debt import Debt
 from .loan import Loan
 from .ml_model import MLModel
 from .notification import Notification
+from .payment_card import PaymentCard
 from .recommendation import Recommendation
 from .refresh_token import RefreshToken
 from .savings_goal import SavingsGoal
@@ -30,6 +31,7 @@ __all__ = [
     "Loan",
     "MLModel",
     "Notification",
+    "PaymentCard",
     "Recommendation",
     "RefreshToken",
     "SavingsGoal",

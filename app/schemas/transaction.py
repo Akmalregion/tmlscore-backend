@@ -18,6 +18,8 @@ class TransactionCreate(BaseModel):
     currency: str = Field(default="UZS", min_length=3, max_length=10)
     merchant_name: str | None = Field(default=None, max_length=255)
     category_id: int | None = None
+    # Optional link to one of the user's payment cards.
+    card_id: int | None = None
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
     source: str = Field(default="manual", min_length=1, max_length=20)
@@ -30,6 +32,7 @@ class TransactionUpdate(BaseModel):
     currency: str | None = Field(default=None, min_length=3, max_length=10)
     merchant_name: str | None = Field(default=None, max_length=255)
     category_id: int | None = Field(default=None)
+    card_id: int | None = Field(default=None)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
 
@@ -38,6 +41,7 @@ class TransactionRead(BaseModel):
     id: int
     user_id: int
     category_id: int | None = None
+    card_id: int | None = None
     transaction_date: datetime
     amount: Decimal
     transaction_type: str
