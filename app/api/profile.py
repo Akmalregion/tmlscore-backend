@@ -6,6 +6,7 @@ the caller via ``get_current_user`` so users can only act on their own data.
 """
 
 import os
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import (
@@ -13,6 +14,7 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Query,
     Request,
     UploadFile,
     status,
@@ -23,7 +25,9 @@ from app.auth.deps import get_current_user
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.user import User
+from app.repositories.audit_repository import AuditLogRepository
 from app.repositories.session_repository import SessionRepository
+from app.repositories.token_repository import RefreshTokenRepository
 from app.schemas.auth import MessageResponse
 from app.schemas.notification import (
     NotificationList,
@@ -35,6 +39,12 @@ from app.schemas.preference import (
     UserPreferenceUpdate,
 )
 from app.schemas.profile import AvatarResponse, ChangePasswordRequest
+from app.schemas.security import (
+    AuditEventList,
+    AuditEventRead,
+    SessionList,
+    SessionRead,
+)
 from app.schemas.user import UserRead, UserUpdate
 from app.services.audit_service import record_audit
 from app.services.notification_service import (
@@ -175,6 +185,93 @@ def change_my_password(
     )
     return MessageResponse(
         message="Password changed successfully. You have been signed out of all devices."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Security Center (Phase 2, Task 3): sessions + the user's own audit trail
+# ---------------------------------------------------------------------------
+
+
+def _session_read(session) -> SessionRead:
+    """Build a SessionRead with an ``is_active`` flag from a Session row."""
+    now = datetime.now(timezone.utc)
+    is_active = session.revoked_at is None and (
+        session.expires_at is None or session.expires_at > now
+    )
+    read = SessionRead.model_validate(session)
+    read.is_active = is_active
+    return read
+
+
+@router.get("/sessions", response_model=SessionList)
+def list_my_sessions(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SessionList:
+    """List the caller's login sessions (active + recently revoked).
+
+    Ownership-scoped: only ``current_user``'s own sessions are ever returned.
+    """
+    items = SessionRepository(db).list_for_user(current_user.id, limit=limit)
+    return SessionList(
+        total=len(items),
+        items=[_session_read(item) for item in items],
+    )
+
+
+@router.post("/sessions/{session_id}/revoke", response_model=MessageResponse)
+def revoke_my_session(
+    session_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> MessageResponse:
+    """Revoke one of the caller's sessions and its refresh token.
+
+    Returns 404 when the session does not exist or belongs to another user —
+    sessions are never revocable cross-account.
+    """
+    session = SessionRepository(db).revoke_by_id(current_user.id, session_id)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found"
+        )
+
+    if session.refresh_token_id is not None:
+        RefreshTokenRepository(db).revoke_by_id(session.refresh_token_id)
+
+    record_audit(
+        db,
+        "session_revoked",
+        user_id=current_user.id,
+        entity_type="session",
+        entity_id=session.id,
+        request=request,
+        details={"ip_address": session.ip_address},
+    )
+    return MessageResponse(message="Session revoked")
+
+
+@router.get("/audit", response_model=AuditEventList)
+def list_my_audit(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AuditEventList:
+    """Recent security events for the caller's account only.
+
+    The query filters on ``user_id`` in SQL, so other users' audit rows are
+    never readable through this endpoint.
+    """
+    repo = AuditLogRepository(db)
+    items = repo.list_for_user(current_user.id, skip=skip, limit=limit)
+    total = repo.count_for_user(current_user.id)
+    return AuditEventList(
+        total=total,
+        items=[AuditEventRead.model_validate(item) for item in items],
     )
 
 

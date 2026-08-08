@@ -2,6 +2,7 @@
 
 > Audit natijalari — Faza 0 (Complete Project Audit). Sana: 2026-08-08.
 > Faza 1 (STABILITY + LOANS DECISION + DOCS + CSV UI) yakuni bilan yangilangan.
+> Faza 3 (Deep Explainability + Financial Health + Beta Polish) yakuni bilan yangilangan.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -15,8 +16,8 @@ pipeline (LightGBM/XGBoost/CatBoost/sklearn/scorecard), tranzaksiya moduli,
 CSV/SMS import, dashboard, kartalar, byudjetlar, qarzlar, jamg'arma maqsadlari,
 Approval Odds, eksport va Zakat kalkulyatori mavjud.
 
-**Yakuniy holat: HEALTHY.** 299 ta testning barchasi o'tadi (Faza 0: 280,
-Faza 1: +19 yangi), DB migratsiyalar
+**Yakuniy holat: HEALTHY.** 343 ta testning barchasi o'tadi (Faza 0: 280,
+Faza 1: +19, Faza 3: +24), DB migratsiyalar
 head holatda, Redis va PostgreSQL ishlayapti, jonli DB'da real ma'lumotlar bor
 (4182 foydalanuvchi, 7857 tranzaksiya).
 
@@ -392,3 +393,25 @@ Faza 1 — **STABILITY + LOANS DECISION + DOCS + CSV UI** — yakunlandi.
 2. Passport PII ochiq matnda (faqat policy) — encryption keyingi fazalarda.
 3. ML orphan-artifacts va Telegram bot DB TODO'lari ochiq (MEDIUM).
 4. Frontend E2E brauzer testi (Playwright/Puppeteer) hali avtomatlashtirilmagan.
+
+## 18. Phase 3 Progress (2026-08-08)
+
+Faza 3 — **Deep Score Explainability + Financial Health + Beta Polish** —
+yakunlandi. **Islamic financing mahsulotlari ishga tushirilmadi** (faqat
+shaffoflik xususiyatlari).
+
+| Band | Natija |
+|---|---|
+| Deep explainability | `GET /credit-scores/factors` endi `summary` (uz/ru/en — template, LLM emas), `weakest_to_strongest` (kuchsizdan kuchliga) va `checklist` (faqat fair/poor faktorlar, eng katta imkoniyat bo'yicha tartiblangan) qaytaradi; SPA'da "Nima qilish kerak?" checklist kartasi, faktorlar reytingi, ball-tarixi delta ro'yxati va score-meta'da summary paragrafi |
+| Financial health | Yangi `app/services/financial_health_service.py` (sof `assess_health()` + DB wrapper) + `GET /financial-health` (auth + `?lang=uz|ru|en`) + "Moliyaviy salomatlik" view — 5 ustun: likvidlik (3-oy sof oqim), qarz yuki (affordability DTI bandlari), tejamkorlik (real savings rate), ball holati (rule-v1 band), ma'lumot sifati (6 oy / 30+ txn); umumiy 0–100 skor + halol summary; har bir ustunda "Ko'rish" tugmasi tegishli view'ga olib boradi |
+| Tavsiyalar UX | Tavsiyalar bo'sh holati endi foydalanuvchini avval ball hisoblashga yo'naltiradi (tavsiyalar ballga asoslanadi) |
+| ML orphan cleanup | `scripts/cleanup_ml_artifacts.py` (dry-run hisobot + `--delete`); faqat `ml-v<N>` orphan dir'lar, ro'yxatdagi versiya hech qachon o'chirilmaydi; jonli holat: ml-v1 registered+on-disk, ml-v2/ml-v3 orphan; Pydantic `model_`/`model_type` namespace ogohlantirishlari tozalandi (`protected_namespaces=()`) — `-W error::UserWarning` da toza import |
+| Scale fix | Ball darajalari matni 300–900 → **300–850** (dvigatel FICO-like 300–850); SCORE_BANDS ham 850 max |
+| Recent transactions tartibi | "So'nggi tranzaksiyalar" mini-kartasi va to'liq Tranzaksiyalar ro'yxati endi **xronologik (eng eski → eng yangi)** ko'rsatiladi — eng yangi tranzaksiya ro'yxatning **oxirida** (bank ko'chirma uslubi). API baribir newest-first qaytaradi; `txnChronological()` helper'i UI'da aylantiradi, mini-karta oxirgi 5 tasini oladi. Ildiz sabab: eski seed `_rand_date` kelajak sanalar yozgan — `scripts/fix_future_transactions.py` (dry-run + `--apply`) jonli DB'da **1294 ta kelajak sanali** tranzaksiyani o'tmishga surdi (dedup_hash qayta hisoblandi); seed hozir `now.day` bilan cheklangan, yangi kelajak sanalar generatsiyalanmaydi |
+| Tests | 319 → **343 passed** (+24): `tests/test_score_explain.py` (10), `tests/test_financial_health_service.py` (9), `tests/integration/test_financial_health_module.py` (4, live PG), static frontend (health view + explainability DOM id'lar + tranzaksiyalar tartibi helper) |
+
+**Ochiq (Faza 3.1 / keyingi):**
+1. 3.1 "Why this score" barcha ML model tiplari uchun (SHAP/permutation) — faqat
+   scorecard_lr + rule-v1 faktorlar.
+2. 3.3 Financing Readiness Shariah-ready qismi (halal filtrlash) — Faza 4 da.
+3. Telegram bot DB TODO'lari va frontend E2E avtomatizatsiyasi.

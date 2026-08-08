@@ -12,8 +12,15 @@ from sqlalchemy.orm import Session
 from app.ai.drift import DriftNotAvailableError, drift_report
 from app.ai.predict import (
     MLModelNotFoundError,
+    ModelArtifactNotFoundError,
     predict_user,
     scorecard_explanation_for_user,
+)
+from app.ai.registry import (
+    RegisteredArtifactError,
+    OrphanNotFoundError,
+    delete_orphan_artifact,
+    scan_artifacts,
 )
 from app.ai.train import (
     MODEL_TYPES,
@@ -22,6 +29,7 @@ from app.ai.train import (
     run_training,
 )
 from app.auth.deps import get_current_user, require_roles
+from app.core.config import settings
 from app.db.database import get_db
 from app.models.ai_prediction import AIPrediction
 from app.models.ml_model import MLModel
@@ -35,6 +43,7 @@ from app.schemas.ml import (
     ScorecardExplanation,
     TrainingResultRead,
 )
+from app.schemas.auth import MessageResponse
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 
@@ -111,6 +120,54 @@ def get_model(
     return ModelRegistryRead.model_validate(model)
 
 
+@router.get("/artifacts")
+def artifact_report(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_roles("admin")),
+) -> dict:
+    """Compare the on-disk model directory with the ``ml_models`` registry.
+
+    Reports three groups (Phase 2, Task 1):
+    - ``registered``: every registry row with an ``on_disk`` flag,
+    - ``orphan_files``: ``ml-v<N>`` artifacts on disk that no registry row
+      references (safe to delete),
+    - ``missing_files``: registry rows whose artifact was deleted/moved
+      (re-run ``POST /ml/train`` to recover).
+    """
+    rows = db.scalars(select(MLModel).order_by(MLModel.id)).all()
+    return scan_artifacts(settings.ML_MODEL_DIR, rows)
+
+
+@router.delete("/artifacts/{version}", response_model=MessageResponse)
+def delete_orphan(
+    version: str,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_roles("admin")),
+) -> MessageResponse:
+    """Delete an orphan artifact version from disk.
+
+    Only versions that are NOT in the ``ml_models`` registry can be removed —
+    the only valid registered artifact is protected (``RegisteredArtifactError``
+    → 409). Returns the removed path so admins can verify what happened.
+    """
+    rows = db.scalars(select(MLModel).order_by(MLModel.id)).all()
+    try:
+        removed = delete_orphan_artifact(settings.ML_MODEL_DIR, version, rows)
+    except RegisteredArtifactError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except OrphanNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    return MessageResponse(message=f"Orphan artifact removed", detail={"path": removed})
+
+
 @router.post(
     "/predict",
     response_model=AIPredictionRead,
@@ -130,6 +187,10 @@ def predict_me(
     except MLModelNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except ModelArtifactNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     read = AIPredictionRead.model_validate(prediction)
     points = scorecard_explanation_for_user(db, current_user)
@@ -155,6 +216,10 @@ def model_drift(
     except DriftNotAvailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except ModelArtifactNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     return ModelDriftRead(**report)
 

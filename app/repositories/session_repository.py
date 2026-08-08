@@ -48,6 +48,33 @@ class SessionRepository(BaseRepository[UserSession]):
             session.revoked_at = datetime.now(timezone.utc)
             self.db.commit()
 
+    def list_for_user(self, user_id: int, limit: int = 100) -> list[UserSession]:
+        """Return a user's sessions, newest first (revoked ones included)."""
+        return (
+            self.db.query(UserSession)
+            .filter(UserSession.user_id == user_id)
+            .order_by(UserSession.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+
+    def revoke_by_id(self, user_id: int, session_id: int) -> UserSession | None:
+        """Revoke one of a user's own sessions; ``None`` when not found/owned."""
+        session = (
+            self.db.query(UserSession)
+            .filter(
+                UserSession.id == session_id,
+                UserSession.user_id == user_id,
+            )
+            .first()
+        )
+        if session is None:
+            return None
+        session.revoked_at = datetime.now(timezone.utc)
+        self.db.commit()
+        self.db.refresh(session)
+        return session
+
     def revoke_all_for_user(self, user_id: int) -> None:
         """Revoke every active session belonging to a user."""
         self.db.execute(

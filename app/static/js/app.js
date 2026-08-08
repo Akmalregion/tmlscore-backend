@@ -21,6 +21,9 @@ const fmtDate = (s) => {
   return d.toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 const initials = (u) => ((u.first_name || 'A')[0] + (u.last_name || 'A')[0]).toUpperCase();
+/* API "recent transactions" lists newest-first; the UI shows them oldest → newest
+   so the most recent transaction appears at the END of the list (statement style). */
+const txnChronological = (items) => items.slice().reverse();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
@@ -290,6 +293,9 @@ const I18N_TITLES = {
   uz: {
     dashboard: 'Bosh sahifa',
     score: 'Kredit ball',
+    health: 'Moliyaviy salomatlik',
+    report: 'Moliyaviy hisobot',
+    disputes: 'Nizolar',
     transactions: 'Tranzaksiyalar',
     cards: 'Mening kartalarim',
     budgets: 'Byudjetlar',
@@ -300,11 +306,15 @@ const I18N_TITLES = {
     zakat: 'Zakot hisobi',
     recommendations: 'Tavsiyalar',
     ml: 'AI tahlil',
+    security: 'Xavfsizlik',
     profile: 'Profil',
   },
   ru: {
     dashboard: 'Главная страница',
     score: 'Кредитный балл',
+    health: 'Финансовое здоровье',
+    report: 'Финансовый отчёт',
+    disputes: 'Споры',
     transactions: 'Транзакции',
     cards: 'Мои карты',
     budgets: 'Бюджеты',
@@ -315,11 +325,15 @@ const I18N_TITLES = {
     zakat: 'Расчет Заката',
     recommendations: 'Рекомендации',
     ml: 'AI Аналитика',
+    security: 'Безопасность',
     profile: 'Профиль',
   },
   en: {
     dashboard: 'Dashboard',
     score: 'Credit Score',
+    health: 'Financial Health',
+    report: 'Financial Report',
+    disputes: 'Disputes',
     transactions: 'Transactions',
     cards: 'My Cards',
     budgets: 'Budgets',
@@ -330,6 +344,7 @@ const I18N_TITLES = {
     zakat: 'Zakat Calculator',
     recommendations: 'Recommendations',
     ml: 'AI Analytics',
+    security: 'Security',
     profile: 'Profile',
   },
 };
@@ -374,6 +389,9 @@ function switchView(name) {
 const VIEW_LOADERS = {
   dashboard: loadDashboard,
   score: loadScore,
+  health: loadHealth,
+  report: loadReport,
+  disputes: loadDisputes,
   transactions: loadTransactions,
   cards: loadCards,
   budgets: loadBudgets,
@@ -384,6 +402,7 @@ const VIEW_LOADERS = {
   zakat: loadZakat,
   recommendations: loadRecommendations,
   ml: loadML,
+  security: loadSecurity,
   profile: loadProfile,
 };
 /* ---------- charts ---------- */
@@ -582,7 +601,7 @@ async function loadDashboard() {
   }
 
   if (tx.status === 'fulfilled') {
-    renderMiniTransactions(tx.value.items || []);
+    renderMiniTransactions(txnChronological(tx.value.items || []));
   } else {
     $('#mini-transactions').innerHTML = '<div class="empty-state">Tranzaksiyalar yuklanmadi</div>';
   }
@@ -614,13 +633,64 @@ function renderScore(s) {
   });
 }
 
+/* Ball tarixidan qisqa trend izohi (P2 #1): so'nggi 3 ta o'lchov bo'yicha. */
+function updateScoreTrend(items) {
+  const note = $('#score-trend-note');
+  if (!note) return;
+  if (!items || items.length < 2) { note.classList.add('hidden'); note.textContent = ''; return; }
+  const scores = items.slice().reverse().map((i) => Number(i.score)).filter((n) => isFinite(n));
+  if (scores.length < 2) { note.classList.add('hidden'); note.textContent = ''; return; }
+  const last = scores[scores.length - 1];
+  const prev = scores[scores.length - 2];
+  const first = scores[0];
+  const delta = last - prev;
+  const overall = last - first;
+  const deltaText = delta > 0 ? `+${delta}` : String(delta);
+  const overallText = overall > 0 ? `+${overall}` : String(overall);
+  let trend = '';
+  if (delta > 0) trend = `📈 Ball ${deltaText} ballga o'sdi (oxirgi o'lchov)`;
+  else if (delta < 0) trend = `📉 Ball ${deltaText} ballga kamaydi (oxirgi o'lchov)`;
+  else trend = '➡️ Ball o\'zgarmadi (oxirgi o\'lchov)';
+  note.textContent = `${trend} · Oxirgi 3 o'lchov bo'yicha umumiy: ${overallText} ball.`;
+  note.classList.remove('hidden');
+}
+
+/* Ball darajalari (300–850) — ta'lim bloki (P2 #1). */
+const SCORE_BANDS = [
+  { min: 720, max: 900, label: 'Eng yaxshi', color: '#34d399', desc: 'Kuchli kredit tarixi — ma\'qullash ehtimoli juda yuqori.' },
+  { min: 640, max: 719, label: 'Yaxshi', color: '#a3e635', desc: 'Ishonchli qarz oluvchi — ko\'pchilik takliflar ochiq.' },
+  { min: 560, max: 639, label: 'Qoniqarli', color: '#fbbf24', desc: 'O\'rta daraja — shartlar turlicha bo\'lishi mumkin.' },
+  { min: 400, max: 559, label: 'Past', color: '#fb923c', desc: 'Xavf yuqoriroq — avval ballni oshirish tavsiya.' },
+  { min: 300, max: 399, label: 'Juda past', color: '#f87171', desc: 'Qarz tarixi hali shakllanmagan — asosiy e\'tibor uni qurishga.' },
+];
+
+function renderScoreBands(score) {
+  const box = $('#score-bands');
+  if (!box) return;
+  const hasScore = score != null;
+  box.innerHTML = SCORE_BANDS.map((b) => {
+    const inBand = hasScore && score >= b.min && score <= b.max;
+    const mark = inBand ? '<span class="pill pill-ok">Sizning darajangiz</span>' : '';
+    return `<div class="mini-row ${inBand ? 'band-active' : ''}" style="border-left:4px solid ${b.color}">
+      <div>
+        <div class="mr-t">${b.min}–${b.max} · ${b.label}</div>
+        <div class="mr-s">${esc(b.desc)}</div>
+      </div>
+      ${mark}
+    </div>`;
+  }).join('');
+}
+
 function renderMiniTransactions(items) {
   const box = $('#mini-transactions');
   if (!items.length) {
     box.innerHTML = '<div class="empty-state">Tranzaksiyalar yo\'q</div>';
     return;
   }
-  box.innerHTML = items.slice(0, 5).map((t) => {
+  // items arrive via txnChronological() → newest at the END of the array, so we
+  // take the LAST 5 (the most recent ones) and show them oldest → newest, with
+  // the most recent transaction at the bottom of the list.
+  box.innerHTML = items.slice(-5).map((t) => {
     const cls = t.transaction_type === 'income' ? 'in' : 'out';
     const sign = t.transaction_type === 'income' ? '+' : '−';
     return `<div class="mini-row">
@@ -649,12 +719,14 @@ async function loadScore() {
   try {
     const score = await API.get('/credit-scores/me');
     renderScore(score);
+    renderScoreBands(score.score);
   } catch (err) {
     if (err.status === 404) {
       setGauge(null);
       setRisk(null, '#score-risk', '#score-risk-lg');
       $('#score-model').textContent = 'Ball hali hisoblanmagan';
       $('#score-model-lg').textContent = 'Ball hali hisoblanmagan';
+      renderScoreBands(null);
     } else {
       toast(err.message, 'error');
     }
@@ -662,6 +734,8 @@ async function loadScore() {
   try {
     const hist = await API.get('/credit-scores/history?limit=12');
     const items = hist.items || [];
+    updateScoreTrend(items);
+    renderScoreHistory(items);
     $('#history-empty').classList.toggle('hidden', items.length > 0);
     if (items.length > 1) {
       makeChart('chart-history', {
@@ -683,6 +757,7 @@ async function loadScore() {
   loadForecast('#forecast-box');
   loadScoreFactors();
   loadSimulator();
+  loadScoreChange();
 }
 
 async function recalculate(event) {
@@ -713,7 +788,9 @@ async function loadScoreFactors() {
       box.innerHTML = '<div class="empty-state">Faktorlar mavjud emas.</div>';
       return;
     }
-    box.innerHTML = factors.map((f) => `
+    // Weakest first, so the biggest opportunity is on top (P3 #1).
+    const ordered = factors.slice().sort((a, b) => a.subscore - b.subscore);
+    box.innerHTML = ordered.map((f) => `
       <div class="fcard-row">
         <div class="fcard-head">
           <span class="fcard-name">${esc(f.label)}</span>
@@ -729,8 +806,487 @@ async function loadScoreFactors() {
         </div>
         ${f.improvement_potential > 0 ? `<div class="fcard-tip">💡 ${esc(f.tip)}</div>` : ''}
       </div>`).join('');
+    // Phase 3 explainability: summary paragraph + checklist + ranking.
+    renderScoreSummary(data.summary, data.checklist);
+    renderScoreChecklist(data.checklist || []);
+    renderScoreRanking(data.weakest_to_strongest || [], factors);
   } catch (err) {
     box.innerHTML = '<div class="empty-state">Faktorlar yuklanmadi.</div>';
+  }
+}
+
+/* One plain-language paragraph explaining the score (no LLM). */
+function renderScoreSummary(summary, checklist) {
+  const el = $('#score-summary');
+  if (!el) return;
+  if (!summary) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const count = (checklist || []).length;
+  el.textContent = summary + (count ? ` · ${count} ta tavsiya quyida.` : '');
+}
+
+/* Actionable "Nima qilish kerak?" checklist from the weak factors (P3 #1). */
+function renderScoreChecklist(items) {
+  const box = $('#score-checklist');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.innerHTML = '<div class="empty-state">Barcha faktorlar yaxshi darajada 🎉 Rejali to\'lovlarni davom ettiring — ball o\'z-o\'zidan saqlanadi.</div>';
+    return;
+  }
+  box.innerHTML = items.map((item) => `
+    <div class="checklist-item">
+      <div class="checklist-head">
+        <span class="checklist-title">${esc(item.label)}</span>
+        ${item.improvement_potential > 0
+          ? `<span class="checklist-gain">+${item.improvement_potential} ball</span>`
+          : '<span class="checklist-gain">tartibda</span>'}
+      </div>
+      <div class="checklist-tip">💡 ${esc(item.tip)}</div>
+    </div>`).join('');
+}
+
+/* Weakest → strongest factor ranking (P3 #1). */
+function renderScoreRanking(keys, factors) {
+  const box = $('#score-ranking');
+  if (!box) return;
+  const byKey = {};
+  (factors || []).forEach((f) => { byKey[f.key] = f; });
+  if (!keys || !keys.length) {
+    box.innerHTML = '<div class="empty-state">Reyting hali mavjud emas.</div>';
+    return;
+  }
+  box.innerHTML = keys.map((key, idx) => {
+    const f = byKey[key];
+    if (!f) return '';
+    const status = f.status || '';
+    return `<div class="mini-row">
+      <div class="rank-chip">
+        <span class="rank-idx">${idx + 1}</span>
+        <div>
+          <div class="mr-t">${esc(f.label || key)}</div>
+          <div class="mr-s">${f.subscore}/100</div>
+        </div>
+      </div>
+      <span class="fcard-status fstatus-${esc(status)}">${FACTOR_STATUS_LABELS[status] || esc(status)}</span>
+    </div>`;
+  }).join('');
+}
+
+/* Ball tarixi ro'yxati: har bir o'lchov va oldingisiga nisbatan o'zgarish. */
+function renderScoreHistory(items) {
+  const box = $('#history-list');
+  if (!box) return;
+  if (!items || !items.length) { box.innerHTML = ''; return; }
+  box.innerHTML = items.map((item, i) => {
+    const older = items[i + 1];
+    let delta;
+    if (!older) {
+      delta = '<span class="mr-a">boshlang\'ich</span>';
+    } else {
+      const d = item.score - older.score;
+      delta = d > 0
+        ? `<span class="mr-a in">▲ +${d}</span>`
+        : d < 0
+          ? `<span class="mr-a out">▼ ${d}</span>`
+          : '<span class="mr-a">• 0</span>';
+    }
+    return `<div class="mini-row">
+      <div>
+        <div class="mr-t">${item.score} ball</div>
+        <div class="mr-s">${item.score_date || fmtDate(item.calculated_at)}</div>
+      </div>
+      ${delta}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- financial health (P3 #2) ---------- */
+async function loadHealth() {
+  const overall = $('#health-overall');
+  if (!overall) return;
+  try {
+    const h = await API.get('/financial-health');
+    renderHealthOverall(overall, h.overall);
+    renderHealthPillars(h.pillars || []);
+  } catch (err) {
+    overall.innerHTML = '<div class="empty-state">Moliyaviy salomatlik yuklanmadi.</div>';
+  }
+}
+
+function renderHealthOverall(el, overall) {
+  if (!overall) return;
+  const band = overall.status === 'good' ? 'good' : (overall.status === 'attention' ? 'warn' : 'neg');
+  const deg = Math.max(0, Math.min(100, overall.score || 0)) * 3.6;
+  el.innerHTML = `
+    <div class="health-ring ${band}" style="--score:${deg}deg">
+      <div class="health-ring-inner"><b>${overall.score}</b><span>bal</span></div>
+    </div>
+    <div class="health-overall-text">
+      <div class="health-band">${esc(overall.status_label)}</div>
+      ${overall.band ? `<div class="health-band health-band-${esc(String(overall.band).replace(/_/g, '-'))}">${esc(overall.band_label || overall.band)}</div>` : ''}
+      <p>${esc(overall.summary)}</p>
+    </div>`;
+}
+
+function renderHealthPillars(pillars) {
+  const box = $('#health-pillars');
+  if (!box) return;
+  if (!pillars.length) {
+    box.innerHTML = '<div class="empty-state">Ustunlar hali mavjud emas.</div>';
+    return;
+  }
+  box.innerHTML = pillars.map((p) => `
+    <div class="health-pillar">
+      <div class="health-pillar-main">
+        <div class="health-pillar-title">${esc(p.label)}</div>
+        <div class="health-pillar-tip">${esc(p.tip)}</div>
+      </div>
+      <div class="health-pillar-right">
+        <span class="health-pillar-value">${esc(p.value)}</span>
+        <span class="status-pill status-${esc(p.status)}">${esc(p.status_label)}</span>
+        <button class="btn btn-ghost btn-sm" data-goto="${esc(p.link)}">Ko'rish</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-goto]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.goto));
+  });
+}
+
+/* ---------- score change explanation (P3 #1) ---------- */
+function renderScoreChange(el, data) {
+  if (!el) return;
+  if (!data || !data.has_score) { el.classList.add('hidden'); return; }
+  const dir = data.direction || 'none';
+  const cls = dir === 'up' ? 'in' : dir === 'down' ? 'out' : '';
+  const arrow = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '•';
+  const deltaTxt = dir === 'unchanged' || data.delta == null ? '' : (dir === 'down' && data.delta < 0 ? `${data.delta}` : `+${data.delta}`);
+  const drivers = data.drivers || [];
+  el.classList.remove('hidden');
+  el.innerHTML = `
+    <div class="rc-head">
+      <span class="rc-delta ${cls}">${arrow} ${deltaTxt}</span>
+      <span class="rc-label">${esc(data.explanation)}</span>
+    </div>
+    ${drivers.length ? `<div class="rc-drivers">${drivers.map((d) =>
+      `<span class="rc-driver">${esc(d.label || d.key || d)}</span>`).join('')}</div>` : ''}`;
+}
+
+async function loadScoreChange() {
+  const box = $('#score-change-box');
+  if (!box) return;
+  try {
+    const data = await API.get('/credit-scores/change?lang=' + encodeURIComponent(CURRENT_LANG || 'uz'));
+    renderScoreChange(box, data);
+  } catch (_) {
+    box.classList.add('hidden');
+  }
+}
+
+/* ---------- financial report (P3 #4) ---------- */
+const SOURCE_LABELS = {
+  USER_PROVIDED: 'Foydalanuvchi kiritgan',
+  IMPORTED: 'Import qilingan',
+  CALCULATED: 'Hisoblangan',
+  MODEL_DERIVED: 'Model asosida',
+};
+
+const kvRows = (rows) => rows.map(([v, k]) =>
+  `<div class="kv-row"><span class="kv-key">${k}</span><span class="kv-val">${v}</span></div>`).join('');
+
+const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+
+function downloadTextFile(name, content) {
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function loadReport() {
+  const body = $('#report-body');
+  const loading = $('#report-loading');
+  if (!body) return;
+  loading.classList.remove('hidden');
+  body.classList.add('hidden');
+  try {
+    const r = await API.get('/financial-report?lang=' + encodeURIComponent(CURRENT_LANG || 'uz'));
+    renderReport(r);
+    loading.classList.add('hidden');
+  } catch (err) {
+    loading.innerHTML = `<div class="empty-state">Hisobot yuklanmadi: ${esc(err.message)}</div>`;
+  }
+}
+
+function renderReport(r) {
+  const body = $('#report-body');
+  if (!body) return;
+
+  const disc = $('#report-disclaimer');
+  if (disc) {
+    disc.textContent = r.disclaimer || '';
+    disc.classList.toggle('hidden', !r.disclaimer);
+  }
+
+  /* profile */
+  const p = r.profile || {};
+  const fullName = esc(`${p.first_name || ''} ${p.last_name || ''}`.trim() || '—');
+  const prof = $('#report-profile');
+  if (prof) prof.innerHTML = kvRows([
+    [fullName, 'F.I.Sh.'],
+    [esc(EMPLOYMENT_LABELS[p.employment_status] || p.employment_status || '—'), 'Ish bilan bandlik'],
+    [fmtMoney(p.declared_monthly_income), "E'lon qilingan oylik daromad"],
+    [p.account_age_months != null ? `${p.account_age_months} oy` : '—', 'Hisob yoshi'],
+    [p.member_since ? fmtDate(p.member_since) : '—', "A'zo bo'lgan"],
+  ]);
+
+  /* cashflow */
+  const c = r.cashflow || {};
+  const cf = $('#report-cashflow');
+  if (cf) cf.innerHTML = kvRows([
+    [fmtMoney(c.income_3m), 'Daromad (3 oy)'],
+    [fmtMoney(c.expense_3m), 'Xarajat (3 oy)'],
+    [fmtMoney(c.net_3m), 'Sof oqim (3 oy)'],
+    [c.savings_rate_3m != null ? `${c.savings_rate_3m}%` : '—', 'Tejamkorlik darajasi'],
+    [c.txn_count != null ? `${fmtNum(c.txn_count)} ta` : '—', 'Tranzaksiyalar'],
+    [c.months_of_history != null ? `${c.months_of_history} oy` : '—', 'Tarix chuqurligi'],
+  ]);
+
+  /* savings */
+  const s = r.savings || {};
+  const sv = $('#report-savings');
+  if (sv) sv.innerHTML = kvRows([
+    [fmtMoney(s.total_saved), "Jamg'arilgan"],
+    [fmtMoney(s.total_target), 'Maqsad'],
+    [s.active_count != null ? `${s.active_count} ta` : '—', 'Faol maqsadlar'],
+    [s.completed_count != null ? `${s.completed_count} ta` : '—', 'Yopilgan maqsadlar'],
+    [s.overall_progress != null ? `${s.overall_progress}%` : '—', 'Umumiy bajarilish'],
+  ]);
+
+  /* debt */
+  const d = r.debt || {};
+  const db = $('#report-debt');
+  if (db) db.innerHTML = kvRows([
+    [fmtMoney(d.total_borrowed), 'Qarzga olingan'],
+    [fmtMoney(d.total_payable), 'Qaytarilishi kerak'],
+    [fmtMoney(d.total_lent), 'Berilgan qarz'],
+    [fmtMoney(d.total_receivable), 'Qaytarilishi kerak (berilgan)'],
+    [d.active_count != null ? `${d.active_count} ta` : '—', 'Faol qarzlar'],
+    [d.overdue_count != null ? `${d.overdue_count} ta` : '—', "Muddati o'tgan"],
+    [d.paid_count != null ? `${d.paid_count} ta` : '—', 'Yopilgan'],
+  ]);
+
+  /* score + change */
+  const sc = r.score || {};
+  const scoreBox = $('#report-score');
+  if (scoreBox) {
+    if (sc.present && sc.score != null) {
+      scoreBox.innerHTML = `
+        <div class="report-score-main">
+          <div class="report-score-num" style="color:${scoreColor(sc.score)}">${sc.score}</div>
+          <div class="report-score-meta">
+            <span class="pill">${esc(RISK_LABELS[sc.risk_level] || sc.risk_level || '')}</span>
+            <span class="muted">${esc(sc.model_version || '')}${sc.score_date ? ' · ' + fmtDate(sc.score_date) : ''}</span>
+          </div>
+        </div>
+        ${sc.summary ? `<p class="ai-desc">${esc(sc.summary)}</p>` : ''}
+        ${(sc.factors || []).length ? `<div class="report-factors">${sc.factors.map((f) => `
+          <div class="mini-row">
+            <div class="mr-t">${esc(f.label)}</div>
+            <div class="factor-bar"><i style="width:${Math.min(100, f.subscore)}%"></i></div>
+            <span class="mr-s">${f.subscore}/100</span>
+          </div>`).join('')}</div>` : ''}`;
+    } else {
+      scoreBox.innerHTML = '<div class="empty-state">Ball hali hisoblanmagan.</div>';
+    }
+  }
+  renderScoreChange($('#report-score-change'), sc.change);
+
+  /* health */
+  const h = r.health || {};
+  const healthBox = $('#report-health');
+  if (healthBox) {
+    if (h.overall) {
+      const oh = h.overall;
+      const band = oh.status === 'good' ? 'good' : (oh.status === 'attention' ? 'warn' : 'neg');
+      healthBox.innerHTML = `
+        <div class="health-score">
+          <div class="health-ring ${band}" style="--score:${Math.max(0, Math.min(100, oh.score || 0)) * 3.6}deg">
+            <div class="health-ring-inner"><b>${oh.score}</b><span>bal</span></div>
+          </div>
+          <div class="health-overall-text">
+            <div class="health-band">${esc(oh.status_label)}</div>
+            ${oh.band ? `<div class="health-band health-band-${esc(String(oh.band).replace(/_/g, '-'))}">${esc(oh.band_label || oh.band)}</div>` : ''}
+            <p>${esc(oh.summary)}</p>
+          </div>
+        </div>`;
+    } else {
+      healthBox.innerHTML = '<div class="empty-state">Salomatlik ko\'rsatkichlari mavjud emas.</div>';
+    }
+  }
+
+  /* recommendations */
+  const rec = r.recommendations || {};
+  const recBox = $('#report-recommendations');
+  if (recBox) {
+    const items = rec.items || [];
+    if (items.length) {
+      recBox.innerHTML = items.slice(0, 5).map((it) => `
+        <div class="mini-row">
+          <div>
+            <div class="mr-t">${esc(it.title)}</div>
+            <div class="mr-s">${esc(it.description || '')}</div>
+          </div>
+          ${it.estimated_score_improvement ? `<span class="impact-pill">📈 +${it.estimated_score_improvement} ball</span>` : ''}
+        </div>`).join('')
+        + (rec.total > 5 ? `<div class="muted" style="margin-top:8px">Yana ${rec.total - 5} ta tavsiya — «Tavsiyalar» bo\'limida.</div>` : '');
+    } else {
+      recBox.innerHTML = '<div class="empty-state">Hozircha ochiq tavsiyalar yo\'q.</div>';
+    }
+  }
+
+  /* financing readiness */
+  const fr = r.financing_readiness || {};
+  const readBox = $('#report-readiness');
+  if (readBox) {
+    let html = '';
+    if (fr.disclaimer) html += `<p class="ai-desc">${esc(fr.disclaimer)}</p>`;
+    const el = fr.eligibility || {};
+    if (el.probability != null) {
+      const pct = Number(el.probability);
+      html += `<div class="readiness-line">
+        <span class="mr-t">Ma'qullash ehtimoli</span>
+        <span class="pill ${pct >= 60 ? 'pill-ok' : pct >= 40 ? 'pill-warn' : 'pill-bad'}">${pct}% · ${esc(el.grade || '')}</span>
+      </div>`;
+    }
+    if (el.score != null) html += `<div class="mini-row"><span class="mr-t">Kredit ball</span><span class="mr-a">${el.score}</span></div>`;
+    if (el.debt_to_income_ratio != null) html += `<div class="mini-row"><span class="mr-t">Qarz/daromad nisbati</span><span class="mr-a">${Math.round(Number(el.debt_to_income_ratio) * 100)}%</span></div>`;
+    if (el.label) html += `<div class="mini-row"><span class="mr-t">Tavsiya</span><span class="mr-a" style="color:var(--green)">${esc(el.label)}</span></div>`;
+    const af = fr.affordability || {};
+    if (af.recommended_max_installment != null) {
+      html += `<div class="mini-row" style="background:rgba(99,102,241,0.08);border-radius:10px">
+        <span class="mr-t" style="font-weight:700">Barqaror oylik to'lov chegarasi</span>
+        <span class="mr-a" style="color:var(--green);font-weight:800">${fmtMoney(af.recommended_max_installment)}</span>
+      </div>`;
+    }
+    readBox.innerHTML = html || '<div class="empty-state">Ma\'lumot yetarli emas.</div>';
+  }
+
+  /* data sources */
+  const ds = r.data_sources || {};
+  const srcBox = $('#report-sources');
+  if (srcBox) {
+    srcBox.innerHTML = Object.keys(ds).length
+      ? kvRows(Object.entries(ds).map(([k, v]) => [esc(SOURCE_LABELS[v] || v), k]))
+      : '<div class="empty-state">Manbalar mavjud emas.</div>';
+  }
+
+  body.classList.remove('hidden');
+  $('#report-loading').classList.add('hidden');
+}
+
+function exportReportCsv() {
+  const body = $('#report-body');
+  if (!body || body.classList.contains('hidden')) { toast('Avval hisobotni yuklang', 'info'); return; }
+  const lines = ['TMLScore — Moliviy hisobot', 'Bo\'lim;Ko\'rsatkich;Qiymat'];
+  ['report-profile', 'report-cashflow', 'report-savings', 'report-debt', 'report-sources'].forEach((id) => {
+    const box = $('#' + id);
+    if (!box) return;
+    const sectionH3 = box.closest('.card') ? box.closest('.card').querySelector('h3') : null;
+    const sectionLabel = sectionH3 ? sectionH3.textContent.replace(/^\S+\s*/, '') : id;
+    box.querySelectorAll('.kv-row').forEach((row) => {
+      const k = row.querySelector('.kv-key');
+      const v = row.querySelector('.kv-val');
+      lines.push(`${csvCell(sectionLabel)};${csvCell(k ? k.textContent : '')};${csvCell(v ? v.textContent : '')}`);
+    });
+  });
+  const scoreNum = $('#report-score .report-score-num');
+  if (scoreNum) lines.push(`TML Score;Joriy ball;${csvCell(scoreNum.textContent)}`);
+  downloadTextFile('tml-score-hisobot.csv', lines.join('\n'));
+  toast('Hisobot CSV sifatida yuklab olindi', 'success');
+}
+
+/* ---------- disputes (P3 #5) ---------- */
+const DISPUTE_TYPE_LABELS = {
+  incorrect_transaction: "Noto'g'ri tranzaksiya",
+  incorrect_debt: "Noto'g'ri qarz",
+  incorrect_financial_information: "Noto'g'ri moliyaviy ma'lumot",
+  incorrect_score_factor: "Noto'g'ri ball faktori",
+  unauthorized_activity: 'Ruxsatsiz faoliyat',
+  other: 'Boshqa',
+};
+const DISPUTE_STATUS_LABELS = {
+  open: 'Ochiq',
+  under_review: 'Tekshiruvda',
+  resolved: 'Hal qilingan',
+  rejected: 'Rad etilgan',
+};
+const DISPUTE_STATUS_CLS = {
+  open: 'pill-warn',
+  under_review: '',
+  resolved: 'pill-ok',
+  rejected: 'pill-bad',
+};
+
+async function loadDisputes() {
+  const box = $('#disputes-list');
+  if (!box) return;
+  box.innerHTML = '<div class="ai-placeholder">Yuklanmoqda...</div>';
+  try {
+    const data = await API.get('/disputes?limit=50');
+    renderDisputes(box, (data && data.items) || []);
+  } catch (err) {
+    box.innerHTML = `<div class="empty-state">Nizolar yuklanmadi: ${esc(err.message)}</div>`;
+  }
+}
+
+function renderDisputes(box, items) {
+  if (!items || !items.length) {
+    box.innerHTML = '<div class="empty-state">Hozircha nizolar yo\'q.</div>';
+    return;
+  }
+  box.innerHTML = items.map((d) => {
+    // Backend statuses are uppercase (OPEN/UNDER_REVIEW/...); labels/classes are keyed by lowercase.
+    const st = String(d.status || '').toLowerCase();
+    return `
+    <div class="dispute-card">
+      <div class="dispute-head">
+        <span class="mr-t">${esc(DISPUTE_TYPE_LABELS[d.type] || d.type)}</span>
+        <span class="pill ${DISPUTE_STATUS_CLS[st] || ''}">${esc(DISPUTE_STATUS_LABELS[st] || d.status)}</span>
+      </div>
+      <div class="mr-s">${esc(d.description)}</div>
+      <div class="mr-s muted">${d.created_at ? fmtDate(d.created_at) : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+async function submitDispute(event) {
+  event.preventDefault();
+  const btn = $('#btn-dispute-submit');
+  const type = $('#dispute-type').value;
+  const description = $('#dispute-description').value.trim();
+  const note = $('#dispute-note');
+  if (!description) {
+    note.textContent = 'Iltimos, nizo tavsifini kiriting.';
+    note.classList.remove('hidden');
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await API.post('/disputes', { type, description });
+    $('#dispute-description').value = '';
+    note.textContent = "Nizo yuborildi. Status «Ochiq» — ma'lumot tekshiriladi.";
+    note.classList.remove('hidden');
+    toast('Nizo muvaffaqiyatli yuborildi', 'success');
+    loadDisputes();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -832,7 +1388,7 @@ async function loadTransactions() {
   if (TX_STATE.search) q.set('search', TX_STATE.search);
   try {
     const data = await API.get('/transactions?' + q.toString());
-    renderTransactions(data.items || []);
+    renderTransactions(txnChronological(data.items || []));
     loadCsvImportHistory();
   } catch (err) {
     $('#transactions-list').innerHTML = '<div class="empty-state">Tranzaksiyalar yuklanmadi</div>';
@@ -1049,7 +1605,7 @@ async function loadRecommendations() {
 function renderRecommendations(items) {
   const box = $('#recommendations-list');
   if (!items.length) {
-    box.innerHTML = '<div class="empty-state">Tavsiyalar yo\'q — yaratish tugmasini bosing.</div>';
+    box.innerHTML = `<div class="empty-state">Tavsiyalar yo'q. Avval <a href="#" onclick="switchView('score');return false;">Kredit ball</a> bo'limida ballingizni hisoblang, so'ng yaratish tugmasini bosing — tavsiyalar aynan ballga asoslanadi.</div>`;
     return;
   }
   box.innerHTML = items.map((r) => `
@@ -1115,9 +1671,27 @@ async function loadML() {
   if (CURRENT_USER && CURRENT_USER.role === 'admin') loadModels();
 }
 
+/* Backend label ("good"/"attention") → frontend ko'rinishlari (P2 #4). */
+const PREDICTION_LABELS = {
+  good: 'Yaxshi / past risk',
+  attention: 'E\'tibor talab / yuqori risk',
+  low_risk: 'Past risk',
+  high_risk: 'Yuqori risk',
+};
+
+/* confidence (P(low risk)) asosidagi ikkinchi darajali izoh. */
+function predictionSecondary(conf) {
+  if (conf == null) return { text: 'Ishonch darajasi aniqlanmagan', cls: '' };
+  if (conf >= 70) return { text: 'Ishonchli — model ishonchi yuqori', cls: 'risk-low' };
+  if (conf >= 50) return { text: 'Barqaror — o\'rtacha ishonch', cls: 'risk-medium' };
+  return { text: 'Noaniq — model ishonchi past', cls: 'risk-high' };
+}
+
 function renderPrediction(p, boxId) {
   const box = $(boxId);
-  const lowRisk = p.prediction === 'low_risk';
+  const primary = PREDICTION_LABELS[p.prediction] || p.prediction || '—';
+  const lowRisk = ['good', 'low_risk', 'low'].includes(p.prediction);
+  const secondary = predictionSecondary(p.confidence);
   let pointsHtml = '';
   if (p.scorecard_points) {
     const sp = p.scorecard_points;
@@ -1131,9 +1705,10 @@ function renderPrediction(p, boxId) {
     </div>`;
   }
   box.innerHTML = `<div class="prediction-result ${lowRisk ? '' : 'high-risk'}">
-    <div class="prediction-label">${lowRisk ? 'Past risk ehtimoli' : 'Yuqori risk ehtimoli'}</div>
+    <div class="prediction-label">Asosiy: ${esc(primary)}</div>
     <div class="prediction-value">${p.confidence != null ? p.confidence + '<span>%</span>' : '—'}</div>
     <div class="prediction-meta">Model: ${esc(p.model_version || '—')} · ${fmtDate(p.created_at)}</div>
+    <div class="prediction-secondary ${secondary.cls}">Ikkinchi darajali: ${esc(secondary.text)}</div>
     ${pointsHtml}
   </div>`;
 }
@@ -1236,6 +1811,153 @@ async function loadProfile() {
   } catch (err) {
     toast(err.message, 'error');
   }
+  /* P2 #5: kuzatilgan vs e'lon qilingan daromad taqqoslamasi. */
+  const incomeBox = $('#profile-income-box');
+  if (incomeBox) {
+    try {
+      const a = await API.get('/tools/affordability');
+      incomeBox.innerHTML = `
+        <div class="pf-item"><span>Kuzatilgan oylik daromad (3 oy)</span><b>${fmtMoney(a.observed_monthly_income)}</b></div>
+        <div class="pf-item"><span>E'lon qilingan oylik daromad</span><b>${fmtMoney(a.declared_monthly_income)}</b></div>`;
+    } catch (_) {
+      incomeBox.innerHTML = '<p class="muted">Daromad ma\'lumoti yuklanmadi.</p>';
+    }
+  }
+}
+
+/* ---------- security center (P2 #3) ---------- */
+const AUDIT_ACTION_LABELS = {
+  login: 'Kirish',
+  logout: 'Chiqish',
+  logout_all: 'Barcha qurilmalardan chiqish',
+  password_changed: 'Parol almashtirildi',
+  password_reset: 'Parol tiklandi',
+  refresh: 'Sessiya yangilandi',
+  session_revoked: 'Sessiya bekor qilindi',
+  register: "Ro'yxatdan o'tish",
+  failed_login: 'Muvaffaqiyatsiz kirish',
+};
+const AUDIT_ICONS = {
+  login: '🔓',
+  logout: '🔒',
+  logout_all: '🔒',
+  password_changed: '🔑',
+  password_reset: '🔑',
+  refresh: '🔄',
+  session_revoked: '🚫',
+  register: '✨',
+  failed_login: '⚠️',
+};
+
+function userAgentShort(ua) {
+  if (!ua) return 'Noma\'lum qurilma';
+  if (/iPhone|Android|Mobile/i.test(ua)) return '📱 Mobil qurilma';
+  if (/Windows/i.test(ua)) return '💻 Windows';
+  if (/Macintosh|Mac OS/i.test(ua)) return '💻 macOS';
+  if (/Linux/i.test(ua)) return '💻 Linux';
+  return '💻 ' + ua.split(/[()]/).slice(0, 2).join(' ').slice(0, 40);
+}
+
+async function loadSecurity() {
+  await Promise.all([loadSessions(), loadAudit()]);
+}
+
+async function loadSessions() {
+  const list = $('#sessions-list');
+  if (!list) return;
+  try {
+    const res = await API.get('/users/me/sessions?limit=20');
+    const items = res.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty-state">Faol sessiyalar yo\'q</div>';
+      return;
+    }
+    list.innerHTML = items.map((s) => `
+      <div class="mini-row">
+        <div>
+          <div class="mr-t">${userAgentShort(s.user_agent)} ${s.is_active ? '<span class="pill pill-ok">Faol</span>' : '<span class="pill">Bekor qilingan</span>'}</div>
+          <div class="mr-s">${s.ip_address ? 'IP: ' + esc(s.ip_address) + ' · ' : ''}Ochilgan: ${s.created_at ? fmtDate(s.created_at) : '—'}</div>
+        </div>
+        ${s.is_active ? `<button class="btn btn-outline btn-sm" onclick="revokeSession(${s.id}, this)">Yopish</button>` : ''}
+      </div>`).join('');
+  } catch (err) {
+    list.innerHTML = `<div class="empty-state">Sessiyalarni yuklab bo'lmadi: ${esc(err.message)}</div>`;
+  }
+}
+
+async function revokeSession(id, btn) {
+  if (!confirm('Bu qurilma sessiyasini bekor qilasizmi?')) return;
+  if (btn) btn.disabled = true;
+  try {
+    await API.post(`/users/me/sessions/${id}/revoke`, {});
+    toast('Sessiya bekor qilindi', 'success');
+    loadSessions();
+  } catch (err) {
+    toast(err.message, 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadAudit() {
+  const list = $('#audit-list');
+  if (!list) return;
+  try {
+    const res = await API.get('/users/me/audit?limit=20');
+    const items = res.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty-state">Xavfsizlik hodisalari yo\'q</div>';
+      return;
+    }
+    list.innerHTML = items.map((a) => `
+      <div class="mini-row">
+        <div>
+          <div class="mr-t">${AUDIT_ICONS[a.action] || '•'} ${AUDIT_ACTION_LABELS[a.action] || esc(a.action)}</div>
+          <div class="mr-s">${a.created_at ? new Date(a.created_at).toLocaleString() : ''}${a.ip_address ? ' · IP: ' + esc(a.ip_address) : ''}</div>
+        </div>
+      </div>`).join('');
+  } catch (err) {
+    list.innerHTML = `<div class="empty-state">Audit tarixini yuklab bo'lmadi: ${esc(err.message)}</div>`;
+  }
+}
+
+async function logoutAll() {
+  if (!confirm('Barcha qurilmalardan chiqasizmi? Bu sessiya ham yopiladi.')) return;
+  try {
+    await API.post('/auth/logout-all', {});
+    TOKENS.clear();
+    CURRENT_USER = null;
+    $('#view-shell').classList.add('hidden');
+    $('#view-auth').classList.remove('hidden');
+    toast('Barcha qurilmalardan chiqdingiz. Qayta kiring.', 'info');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function submitChangePassword(e) {
+  e.preventDefault();
+  const btn = $('#btn-change-password');
+  btn.disabled = true;
+  btn.textContent = 'Yangilanmoqda...';
+  try {
+    await API.post('/users/me/change-password', {
+      current_password: $('#cp-current').value,
+      new_password: $('#cp-new').value,
+    });
+    toast('Parol yangilandi — barcha qurilmalardan chiqdingiz. Qayta kiring.', 'success');
+    e.target.reset();
+    setTimeout(() => {
+      TOKENS.clear();
+      CURRENT_USER = null;
+      $('#view-shell').classList.add('hidden');
+      $('#view-auth').classList.remove('hidden');
+    }, 1500);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Parolni yangilash';
+  }
 }
 
 /* ---------- events + boot ---------- */
@@ -1272,6 +1994,12 @@ function init() {
   $('#btn-predict').addEventListener('click', () => doPredict('#ai-result'));
   $('#btn-predict-lg').addEventListener('click', () => doPredict('#ai-result-lg'));
   $('#btn-gen-reco').addEventListener('click', generateRecommendations);
+
+  /* Security center (P2 #3) */
+  const btnLogoutAll = $('#btn-logout-all');
+  if (btnLogoutAll) btnLogoutAll.addEventListener('click', logoutAll);
+  const formChangePassword = $('#form-change-password');
+  if (formChangePassword) formChangePassword.addEventListener('submit', submitChangePassword);
 
   $('#btn-add-tx').addEventListener('click', openTxModal);
   $('#modal-close').addEventListener('click', closeTxModal);
@@ -1360,6 +2088,14 @@ function init() {
   if (btnExportScoreCsv) btnExportScoreCsv.addEventListener('click', () => downloadExport('/exports/score-history.csv', 'score-history.csv'));
   const btnExportScoreReport = $('#btn-export-score-report');
   if (btnExportScoreReport) btnExportScoreReport.addEventListener('click', () => downloadExport('/exports/report.html', 'credit-report.html'));
+
+  /* Financial report (P3 #4) */
+  const btnExportReportCsv = $('#btn-export-report-csv');
+  if (btnExportReportCsv) btnExportReportCsv.addEventListener('click', exportReportCsv);
+
+  /* Disputes (P3 #5) */
+  const formDispute = $('#dispute-form');
+  if (formDispute) formDispute.addEventListener('submit', submitDispute);
 
   /* Notifications bell (P0 #4) */
   $('#notif-bell').addEventListener('click', (e) => { e.stopPropagation(); toggleNotifPanel(); });
@@ -1818,6 +2554,48 @@ async function loadLoans() {
       || '<div class="empty-state">Tavsiyalar yo\'q</div>';
   } catch (err) {
     toast(err.message, 'error');
+  }
+  loadAffordability();
+}
+
+/* To'lov qobiliyati (P2 #4) — /tools/affordability. */
+const AFFORD_STATUS_LABELS = {
+  comfortable: 'Keng imkoniyat',
+  tight: 'Cheklangan',
+  limited: 'Qiyin',
+  no_income: 'Daromad yo\'q',
+  declared_only: 'Faqat e\'lon qilingan',
+};
+const AFFORD_STATUS_CLS = {
+  comfortable: 'pill-ok',
+  tight: 'pill-warn',
+  limited: 'pill-bad',
+  no_income: '',
+  declared_only: 'pill-warn',
+};
+
+async function loadAffordability() {
+  const box = $('#affordability-box');
+  if (!box) return;
+  try {
+    const a = await API.get('/tools/affordability');
+    const cls = AFFORD_STATUS_CLS[a.status] || '';
+    const pill = `<span class="pill ${cls}">${AFFORD_STATUS_LABELS[a.status] || esc(a.status)}</span>`;
+    box.innerHTML = `
+      <div class="mini-row"><span class="mr-t">Holat</span><span class="mr-a">${pill}</span></div>
+      <div class="mini-row"><span class="mr-t">Kuzatilgan oylik daromad (3 oy)</span><span class="mr-a">${fmtMoney(a.observed_monthly_income)}</span></div>
+      <div class="mini-row"><span class="mr-t">E'lon qilingan oylik daromad</span><span class="mr-a">${fmtMoney(a.declared_monthly_income)}</span></div>
+      <div class="mini-row"><span class="mr-t">Jami qarz qoldig'i</span><span class="mr-a">${fmtMoney(a.total_debt)}</span></div>
+      <div class="mini-row"><span class="mr-t">Hisobiy oylik qarz yuki</span><span class="mr-a">${fmtMoney(a.estimated_monthly_debt_burden)}</span></div>
+      <div class="mini-row" style="background:rgba(99,102,241,0.08);border-radius:10px">
+        <span class="mr-t" style="font-weight:700">Barqaror oylik to'lov chegarasi</span>
+        <span class="mr-a" style="color:var(--green);font-weight:800">${fmtMoney(a.recommended_max_installment)}</span>
+      </div>
+      <div class="mr-s mt">${esc(a.status_label)}</div>
+      ${a.explanation ? a.explanation.map((x) => `<div class="mr-s">· ${esc(x)}</div>`).join('') : ''}
+      <div class="mr-s muted mt">${esc(a.disclaimer)}</div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="empty-state">To'lov qobiliyatini hisoblab bo'lmadi: ${esc(err.message)}</div>`;
   }
 }
 

@@ -10,6 +10,7 @@ from .budget import Budget
 from .category import Category
 from .credit_score import CreditScore
 from .debt import Debt
+from .dispute import Dispute
 from .loan import Loan
 from .ml_model import MLModel
 from .notification import Notification
@@ -30,6 +31,7 @@ __all__ = [
     "Category",
     "CreditScore",
     "Debt",
+    "Dispute",
     "Loan",
     "MLModel",
     "Notification",

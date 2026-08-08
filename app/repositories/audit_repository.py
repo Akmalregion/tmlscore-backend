@@ -9,7 +9,7 @@ from app.repositories.base import BaseRepository
 
 
 class AuditLogRepository(BaseRepository[AuditLog]):
-    """Write-only access to the audit trail (rows are never edited/deleted)."""
+    """Audit-trail access: append-only writes plus ownership-scoped reads."""
 
     def __init__(self, db: Session) -> None:
         super().__init__(db, AuditLog)
@@ -39,3 +39,24 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         self.db.commit()
         self.db.refresh(entry)
         return entry
+
+    def list_for_user(
+        self, user_id: int, *, skip: int = 0, limit: int = 50
+    ) -> list[AuditLog]:
+        """Return a user's own audit events, newest first.
+
+        Every row is filtered by ``user_id`` so users can only ever see their
+        own activity — other users' audit logs are never exposed.
+        """
+        return (
+            self.db.query(AuditLog)
+            .filter(AuditLog.user_id == user_id)
+            .order_by(AuditLog.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    def count_for_user(self, user_id: int) -> int:
+        """Count the user's own audit events."""
+        return self.db.query(AuditLog).filter(AuditLog.user_id == user_id).count()

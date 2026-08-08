@@ -165,6 +165,18 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 3.3a7 7 0 0 1 3 5.7V14a8 8 0 0 1-4.2 7L12 22l-1.8-1A8 8 0 0 1 6 14v-3a7 7 0 0 1 3-5.7L12 2z"/><path d="M9 12l2 2 4-4"/></svg>
         <span>Kredit ball</span>
       </a>
+      <a href="#" class="nav-item" data-view="health">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.4 3-3.2 3-5.4A5.6 5.6 0 0 0 12 5.4 5.6 5.6 0 0 0 2 8.6c0 2.2 1.5 4 3 5.4l7 7 7-7z"/><path d="M4 12h3l2-3 3 4 2-2h6"/></svg>
+        <span>Moliyaviy salomatlik</span>
+      </a>
+      <a href="#" class="nav-item" data-view="report">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+        <span>Moliyaviy hisobot</span>
+      </a>
+      <a href="#" class="nav-item" data-view="disputes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>Nizolar</span>
+      </a>
       <a href="#" class="nav-item" data-view="transactions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11"/><path d="M21 7l-3-3"/><path d="M21 7l-3 3"/><path d="M3 17h11"/><path d="M21 17l-3-3"/><path d="M21 17l-3 3"/></svg>
         <span>Tranzaksiyalar</span>
@@ -204,6 +216,10 @@
       <a href="#" class="nav-item" data-view="ml">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.4 5.2l-1.6 1.7a2 2 0 0 1-1.5.7H9.5a2 2 0 0 1-1.5-.7l-1.6-1.7C5.2 12.9 4 11.4 4 9a7 7 0 0 1 8-6.9z"/><path d="M9 21h6"/><path d="M12 15v-2"/><circle cx="12" cy="9" r="1"/></svg>
         <span>AI tahlil</span>
+      </a>
+      <a href="#" class="nav-item" data-view="security">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>Xavfsizlik</span>
       </a>
       <a href="#" class="nav-item" data-view="profile">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>
@@ -333,6 +349,7 @@
                 <span class="risk-badge risk-none" id="score-risk">n/a</span>
                 <h3>Kredit ball</h3>
                 <p class="score-model" id="score-model">—</p>
+                <p class="score-summary" id="score-summary"></p>
                 <button class="btn btn-ghost" id="btn-recalc">Yangilash</button>
               </div>
             </div>
@@ -394,15 +411,18 @@
                 <button class="btn btn-outline btn-sm" id="btn-export-score-report">🖨️ Hisobot (PDF)</button>
               </div>
               <p class="muted score-alert-note">🔔 Ballingiz sezilarli o'zgarsa, avtomatik bildirishnoma olasiz.</p>
+              <p class="muted score-trend-note hidden" id="score-trend-note"></p>
             </div>
           </div>
           <div class="explanation hidden" id="score-explanation-lg"></div>
+          <div class="report-change hidden" id="score-change-box"></div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <h3>📉 Ball tarixi</h3>
             <div class="chart-wrap"><canvas id="chart-history"></canvas></div>
+            <div id="history-list" class="mini-list"></div>
             <div id="history-empty" class="empty-state hidden">Tarix hali bo'sh — avval ballni hisoblang.</div>
           </div>
           <div class="card">
@@ -429,6 +449,41 @@
             </div>
             <div id="sim-result" class="sim-result hidden"></div>
           </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>✅ Nima qilish kerak?</h3>
+            <p class="ai-desc">Kuchsiz faktorlar va ochiq tavsiyalar asosida shaxsiy reja — har bir qadam necha ball qo'shishini ko'ring.</p>
+            <div id="score-checklist" class="checklist">
+              <div class="ai-placeholder">Checklist yuklanmoqda...</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>📊 Faktorlar reytingi</h3>
+            <p class="ai-desc">Kuchsizdan kuchliga tartib — avval qaysi yo'nalishni yaxshilash kerakligini ko'rsatadi.</p>
+            <div id="score-ranking" class="mini-list">
+              <div class="ai-placeholder">Reyting yuklanmoqda...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📚 Ball darajalari (300 – 850)</h3>
+          <p class="ai-desc">Ballingiz qaysi toifada ekanini va bu nima anglatishini bilib oling.</p>
+          <div id="score-bands" class="score-bands"></div>
+        </div>
+      </section>
+
+      <!-- ============ FINANCIAL HEALTH (Phase 3) ============ -->
+      <section id="view-health" class="view hidden">
+        <div class="card">
+          <h3>🩺 Moliyaviy salomatlik</h3>
+          <p class="ai-desc">Mavjud ma'lumotlaringizdan tuzilgan 5 ustun: likvidlik, qarz yuki, tejamkorlik, ball holati va ma'lumot sifati. Hech qanday kredit mahsuloti taklif etilmaydi — faqat shaffof tahlil.</p>
+          <div id="health-overall" class="health-overall">
+            <div class="ai-placeholder">Moliyaviy salomatlik yuklanmoqda...</div>
+          </div>
+          <div id="health-pillars" class="health-pillars"></div>
         </div>
       </section>
 
@@ -624,6 +679,13 @@
             <div id="loans-next" class="mini-list"></div>
           </div>
         </div>
+        <div class="card">
+          <h3>💳 To'lov qobiliyati (Affordability)</h3>
+          <p class="ai-desc">Kuzatilgan (tranzaksiyalardan) va e'lon qilingan daromad hamda qarz yuki asosida barqaror oylik to'lov chegarangiz.</p>
+          <div id="affordability-box" class="mini-list">
+            <div class="ai-placeholder">To'lov qobiliyati yuklanmoqda...</div>
+          </div>
+        </div>
       </section>
 
       <!-- ============ SAVINGS / CREDIT BUILDER ============ -->
@@ -741,6 +803,40 @@
         </div>
       </section>
 
+      <!-- ============ SECURITY CENTER (P2 #3) ============ -->
+      <section id="view-security" class="view hidden">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3>🔑 Faol sessiyalar / qurilmalar</h3>
+            </div>
+            <p class="ai-desc">Ushbu hisobda ochiq bo'lgan barcha qurilmalar. Faqat o'zingizning sessiyalaringiz ko'rinadi.</p>
+            <div id="sessions-list" class="mini-list"></div>
+            <button class="btn btn-ghost btn-block mt" id="btn-logout-all">Barcha qurilmalardan chiqish</button>
+          </div>
+          <div class="card">
+            <h3>🛡 Parolni almashtirish</h3>
+            <p class="ai-desc">Parol yangilangach barcha qurilmalardagi sessiyalar bekor qilinadi.</p>
+            <form id="form-change-password">
+              <div class="field">
+                <label for="cp-current">Joriy parol</label>
+                <input id="cp-current" type="password" name="current_password" placeholder="••••••••" autocomplete="current-password" required>
+              </div>
+              <div class="field">
+                <label for="cp-new">Yangi parol</label>
+                <input id="cp-new" type="password" name="new_password" minlength="8" placeholder="Kamida 8 belgi" autocomplete="new-password" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="btn-change-password">Parolni yangilash</button>
+            </form>
+          </div>
+        </div>
+        <div class="card">
+          <h3>📜 So'nggi xavfsizlik hodisalari</h3>
+          <p class="ai-desc">Login, logout, parol o'zgarishi va sessiya bekor qilinishi — faqat sizning hisobingiz bo'yicha.</p>
+          <div id="audit-list" class="mini-list"></div>
+        </div>
+      </section>
+
       <!-- ============ PROFILE ============ -->
       <section id="view-profile" class="view hidden">
         <div class="grid-2">
@@ -753,6 +849,9 @@
               </div>
             </div>
             <div class="profile-grid" id="profile-details"></div>
+            <h3 class="mt">💵 Daromad: kuzatilgan vs e'lon qilingan</h3>
+            <p class="ai-desc">Tranzaksiyalardan kuzatilgan oylik daromad (3 oy) va siz e'lon qilgan daromad taqqoslamasi.</p>
+            <div class="profile-grid" id="profile-income-box"></div>
           </div>
           <div class="card">
             <h3>🛡 Hisob xavfsizligi</h3>
@@ -780,6 +879,97 @@
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
               Tizim bo'yicha
             </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ FINANCIAL REPORT ============ -->
+      <section id="view-report" class="view hidden">
+        <div class="card">
+          <div class="reco-hero">
+            <div class="reco-hero-text">
+              <h3>📄 Moliyaviy hisobot</h3>
+              <p>Ball, salomatlik, pul oqimi, jamg'arma, qarzlar va moliyalash tayyorgarligi — bitta shaffof hisobotda.</p>
+            </div>
+            <button class="btn btn-outline btn-sm" id="btn-export-report-csv" title="Hisobotni CSV sifatida yuklab olish">⬇️ CSV</button>
+          </div>
+          <p class="muted report-disclaimer" id="report-disclaimer"></p>
+        </div>
+        <div id="report-loading" class="ai-placeholder">Hisobot tayyorlanmoqda...</div>
+        <div id="report-body" class="hidden">
+          <div class="grid-2">
+            <div class="card">
+              <h3>👤 Profil</h3>
+              <div id="report-profile" class="kv-list"></div>
+            </div>
+            <div class="card">
+              <h3>💰 Pul oqimi (3 oy)</h3>
+              <div id="report-cashflow" class="kv-list"></div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>🏦 Jamg'arma</h3>
+              <div id="report-savings" class="kv-list"></div>
+            </div>
+            <div class="card">
+              <h3>🧾 Qarzlar</h3>
+              <div id="report-debt" class="kv-list"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>💳 TML Score va nima uchun?</h3>
+            <div id="report-score" class="report-score"></div>
+            <div id="report-score-change" class="report-change"></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>🩺 Moliyaviy salomatlik</h3>
+              <div id="report-health"></div>
+            </div>
+            <div class="card">
+              <h3>💡 Tavsiyalar</h3>
+              <div id="report-recommendations"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>🏁 Moliyalash tayyorgarligi <span class="pill pill-warn">taxmin — ma'qullash emas</span></h3>
+            <div id="report-readiness"></div>
+          </div>
+          <div class="card">
+            <h3>🔬 Ma'lumot manbalari</h3>
+            <div id="report-sources" class="kv-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ DISPUTES ============ -->
+      <section id="view-disputes" class="view hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3>⚠️ Ma'lumot bo'yicha nizo ochish</h3>
+            <p class="ai-desc">Biror tranzaksiya, qarz yoki moliyaviy ma'lumot noto'g'ri deb hisoblasangiz, nizo oching. Bu kredit qarorini bevosita o'zgartirmaydi — ma'lumotni tekshirishga yordam beradi.</p>
+            <form id="dispute-form" novalidate>
+              <label class="label" for="dispute-type">Nizo turi</label>
+              <select id="dispute-type" class="select">
+                <option value="incorrect_transaction">Noto'g'ri tranzaksiya</option>
+                <option value="incorrect_debt">Noto'g'ri qarz</option>
+                <option value="incorrect_financial_information">Noto'g'ri moliyaviy ma'lumot</option>
+                <option value="incorrect_score_factor">Noto'g'ri ball faktori</option>
+                <option value="unauthorized_activity">Ruxsatsiz faoliyat</option>
+                <option value="other">Boshqa</option>
+              </select>
+              <label class="label" for="dispute-description">Tavsif</label>
+              <textarea id="dispute-description" class="input" rows="4" placeholder="Qaysi ma'lumot noto'g'ri va nima uchun?"></textarea>
+              <button class="btn btn-primary" type="submit" id="btn-dispute-submit">Nizo yuborish</button>
+            </form>
+            <p class="muted dispute-note hidden" id="dispute-note"></p>
+          </div>
+          <div class="card">
+            <h3>📋 Nizolarim</h3>
+            <div id="disputes-list" class="disputes-list">
+              <div class="ai-placeholder">Yuklanmoqda...</div>
+            </div>
           </div>
         </div>
       </section>

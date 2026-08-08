@@ -86,13 +86,20 @@ def _amount(value) -> Decimal:
 
 
 def _months_back(months: int) -> datetime:
-    """Return a datetime on the 15th of the month ``months`` months ago."""
+    """Return a datetime on the 15th of the month ``months`` months ago.
+
+    The current month (``months == 0``) is capped at today so the integration
+    tests never write future-dated transactions into the live database — those
+    would sort above newly added transactions and scramble the "recent
+    transactions" list in the UI.
+    """
     now = datetime.now()
     index = now.month - 1 - months
     year = now.year + index // 12
     month = index % 12 + 1
+    day = min(now.day, 15) if months == 0 else 15
     return now.replace(
-        year=year, month=month, day=15, hour=12, minute=0, second=0, microsecond=0
+        year=year, month=month, day=day, hour=12, minute=0, second=0, microsecond=0
     )
 
 

@@ -1012,6 +1012,17 @@ html[data-theme="light"] .toast { background: #ffffff; }
 .health-ring.good { --ring-color: #22d3ee; }
 .health-ring.warn { --ring-color: #f59e0b; }
 .health-ring.neg { --ring-color: #ef4444; }
+
+/* ============ PHASE 2: security center, affordability, score education ============ */
+.score-trend-note { margin-top: 8px; font-size: 12.5px; color: var(--amber); }
+.band-active { background: rgba(99,102,241,0.10); border-color: var(--accent); }
+.score-bands { display: grid; gap: 8px; }
+.prediction-secondary { margin-top: 6px; font-size: 12.5px; font-weight: 700; }
+.prediction-secondary.risk-low { color: var(--green); }
+.prediction-secondary.risk-medium { color: var(--amber); }
+.prediction-secondary.risk-high { color: var(--red); }
+#profile-income-box .pf-item b { color: var(--accent-2); }
+
 .health-ring-inner {
   width: 84px;
   height: 84px;
@@ -1113,3 +1124,81 @@ html[data-theme='light'] .health-ring-inner { background: #ffffff; }
   .card-detail-grid { grid-template-columns: 1fr; }
   .cards-grid { grid-template-columns: 1fr; }
 }
+
+/* ============ PHASE 3: explainability, financial health ============ */
+.score-summary { margin-top: 10px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+
+.checklist { display: grid; gap: 10px; }
+.checklist-item { padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); display: grid; gap: 5px; }
+.checklist-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.checklist-title { font-size: 13px; font-weight: 700; color: #c7d0df; }
+.checklist-tip { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.checklist-gain { font-size: 11.5px; font-weight: 800; color: var(--accent-2); background: rgba(34,211,238,0.1); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+
+.rank-chip { display: flex; align-items: center; gap: 10px; }
+.rank-idx { width: 22px; height: 22px; border-radius: 50%; display: grid; place-content: center; font-size: 11px; font-weight: 800; background: rgba(99,102,241,0.15); color: var(--accent); flex-shrink: 0; }
+
+.health-overall { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 20px; }
+.health-overall-text { flex: 1; min-width: 220px; }
+.health-overall-text p { font-size: 13.5px; color: var(--muted); line-height: 1.6; margin-top: 4px; }
+
+.health-pillars { display: grid; gap: 12px; }
+.health-pillar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+.health-pillar-main { flex: 1; min-width: 200px; }
+.health-pillar-title { font-size: 13.5px; font-weight: 700; color: #c7d0df; }
+.health-pillar-tip { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+.health-pillar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.health-pillar-value { font-size: 14px; font-weight: 800; }
+.status-pill { font-size: 10.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.4px; }
+.status-good { background: rgba(52,211,153,0.14); color: var(--green); }
+.status-attention { background: rgba(251,191,36,0.14); color: var(--yellow); }
+.status-weak { background: rgba(248,113,113,0.14); color: var(--red); }
+
+/* score-history deltas reuse the transaction in/out colors */
+.mini-row .mr-a.in { color: var(--green); }
+.mini-row .mr-a.out { color: var(--red); }
+html[data-theme='light'] .checklist-item,
+html[data-theme='light'] .health-pillar { background: rgba(255,255,255,0.85); }
+
+/* ============ Financial report (P3 #4) ============ */
+.report-disclaimer { font-size: 12px; color: var(--muted); font-style: italic; margin-bottom: 14px; line-height: 1.5; }
+.kv-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px dashed rgba(148,163,184,0.16); font-size: 13.5px; }
+.kv-row:last-child { border-bottom: 0; }
+.kv-key { color: var(--muted); }
+.kv-val { font-weight: 700; color: #e2e8f0; text-align: right; }
+html[data-theme='light'] .kv-val { color: #0f172a; }
+
+.report-score-main { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.report-score-num { font-size: 44px; font-weight: 900; line-height: 1; }
+.report-score-meta { display: grid; gap: 5px; justify-items: start; }
+.report-factors { display: grid; gap: 10px; margin-top: 12px; }
+.factor-bar { flex: 1; height: 6px; border-radius: 999px; background: rgba(148,163,184,0.15); overflow: hidden; max-width: 180px; }
+.factor-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+
+.report-change { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); display: grid; gap: 8px; }
+.rc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc-delta { font-size: 15px; font-weight: 800; }
+.rc-delta.in { color: var(--green); }
+.rc-delta.out { color: var(--red); }
+.rc-label { font-size: 12.5px; color: var(--muted); flex: 1; min-width: 160px; }
+.rc-drivers { display: grid; gap: 5px; }
+.rc-driver { font-size: 12.5px; color: #c7d0df; display: flex; gap: 6px; }
+.rc-driver::before { content: '·'; color: var(--accent); font-weight: 900; }
+html[data-theme='light'] .report-change { background: rgba(255,255,255,0.85); }
+
+/* health band chips (5 levels) — names match the backend (excellent..critical) */
+.health-band-excellent,
+.health-band-good { color: var(--green); }
+.health-band-fair { color: var(--yellow); }
+.health-band-needs-attention { color: var(--amber); }
+.health-band-critical { color: var(--red); }
+
+.readiness-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+.readiness-line + .mini-row { border-top: 1px dashed rgba(148,163,184,0.16); }
+html[data-theme='light'] .readiness-line + .mini-row { border-color: rgba(15,23,42,0.12); }
+
+/* ============ Disputes (P3 #5) ============ */
+.dispute-card { padding: 14px 16px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); display: grid; gap: 6px; }
+.dispute-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+html[data-theme='light'] .dispute-card { background: rgba(255,255,255,0.85); }
+

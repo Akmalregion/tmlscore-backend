@@ -18,6 +18,7 @@ from app.models import (
     Category,
     CreditScore,
     Debt,
+    Dispute,
     Loan,
     Notification,
     PaymentCard,

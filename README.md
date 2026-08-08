@@ -359,6 +359,9 @@ pytest tests -v
 | POST   | `/credit-scores/recalculate` | Compute a fresh 300–850 score snapshot    |
 | GET    | `/credit-scores/me`          | Latest score snapshot (404 until first run) |
 | GET    | `/credit-scores/history`     | Paginated score history (newest first)      |
+| GET    | `/credit-scores/factors`     | Score factor breakdown + plain-language summary, weakest→strongest ranking and an actionable checklist (Phase 3) |
+| GET    | `/credit-scores/simulate`    | What-if score simulator (expense/income/savings/goal/history) |
+| GET    | `/financial-health`          | Five-pillar financial-health report: liquidity, leverage, savings discipline, score standing, data quality (Phase 3, `?lang=uz|ru|en`) |
 | POST   | `/recommendations/generate`  | (Re)generate personalized advice + notify   |
 | GET    | `/recommendations`           | List my recommendations (type/priority)     |
 | GET    | `/recommendations/{id}`      | Get one recommendation                      |
@@ -371,6 +374,8 @@ pytest tests -v
 | GET    | `/ml/predictions`            | My prediction history (newest first) |
 | GET    | `/ml/predictions/{id}`       | One of my predictions |
 | GET    | `/ml/drift`                  | PSI drift report of the live population — **admin** (`?version=` optional) |
+| GET    | `/ml/artifacts`              | Registry vs on-disk artifact drift report (orphan/missing files) — **admin** (Phase 2) |
+| DELETE | `/ml/artifacts/{version}`    | Delete an *orphan* artifact version (registered versions are protected) — **admin** (Phase 2) |
 
 Interactive docs are available at `http://localhost:8000/docs`.
 
@@ -386,13 +391,34 @@ Interactive docs are available at `http://localhost:8000/docs`.
 Step 9 (ML pipeline — feature engineering, training, evaluation, model
 versioning) ✅ and Step 10 (Cards module — Mening kartalarim: card linking,
 security actions, AI card-health score + insights) ✅ complete. Step 11
-(tests, docs, deployment) in progress — full test suite passing (**280 tests**),
+(tests, docs, deployment) in progress — full test suite passing (**342 tests**),
 quick-start demo + seed scripts added, Docker image pinned to the tested
 Python 3.13 runtime.
+
+### Phase 3 — beta polish (2026-08-08)
+
+- **Deep score explainability** — `GET /credit-scores/factors` now returns a
+  plain-language `summary` (uz/ru/en), the factors ranked
+  `weakest_to_strongest` and an actionable `checklist` built from the weak
+  factors; the SPA shows a "Nima qilish kerak?" checklist, a factor ranking
+  and a score-history list with per-change deltas.
+- **Financial health** — new `GET /financial-health` endpoint and
+  "Moliyaviy salomatlik" view: five transparent pillars (liquidity, leverage,
+  savings discipline, score standing, data quality) with an overall 0-100
+  score, built entirely from the user's own existing data.
+- **Recommendations polish** — recommendations are now clearly tied to the
+  score: the empty state guides the user to calculate a score first.
+- **ML orphan-artifact cleanup** — `python scripts/cleanup_ml_artifacts.py`
+  reports registry vs disk drift (dry-run) and `--delete` removes orphan
+  `ml-v<N>` artifacts while never touching a registered version; Pydantic
+  `model_`/`model_type` namespace warnings are gone (clean startup).
+- **Scale display fixed** — the score bands header now reads 300–850 (the
+  engine is FICO-like 300–850; the stale "300 – 900" text was removed).
 
 > **Islamic finance scope:** Zakat calculator is implemented. Conventional
 > interest-bearing financing products (the legacy `loans.interest_rate` field)
 > are **not** exposed — `GET /loans/eligibility` is a read-only financing-readiness
 > estimate, and halal products (Murabaha / Ijara) are planned on the roadmap
-> (`ROADMAP.md`), not yet shipped.
+> (`ROADMAP.md`), not yet shipped. Phase 3 deliberately ships **no** financing
+> products — only transparency features.
 

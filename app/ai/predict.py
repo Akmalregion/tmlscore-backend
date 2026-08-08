@@ -40,10 +40,32 @@ def resolve_artifact_path(artifact_path: str) -> str:
     return str(Path(artifact_path.replace("\\", "/")))
 
 
+class ModelArtifactNotFoundError(Exception):
+    """Raised when a registered model's artifact file is missing on disk."""
+
+
+def load_model_artifact(model: MLModel):
+    """Load a registered model's artifact, with a clear error when it is gone.
+
+    A registry row whose ``model.joblib`` was deleted or moved must never
+    surface as a raw ``FileNotFoundError`` (500); callers get an actionable
+    message telling them to re-run training.
+    """
+    artifact = resolve_artifact_path(model.artifact_path)
+    if not Path(artifact).is_file():
+        raise ModelArtifactNotFoundError(
+            f"Artifact for registered model {model.version!r} is missing on disk "
+            f"(expected at {model.artifact_path!r}). Run POST /ml/train to "
+            "re-create it."
+        )
+    return joblib.load(artifact)
+
+
 def predict_user(db: Session, user: User) -> AIPrediction:
     """Score one user with the latest model and persist the prediction.
 
-    Raises ``MLModelNotFoundError`` when no trained model is registered yet.
+    Raises ``MLModelNotFoundError`` when no trained model is registered yet,
+    and ``ModelArtifactNotFoundError`` when the registered artifact is missing.
     """
     model = latest_model(db)
     if model is None:
@@ -51,7 +73,7 @@ def predict_user(db: Session, user: User) -> AIPrediction:
             "No trained model is registered yet; run POST /ml/train first."
         )
 
-    clf = joblib.load(resolve_artifact_path(model.artifact_path))
+    clf = load_model_artifact(model)
     vector = features_for_user(db, user)
     # predict_proba columns follow sorted classes ([0, 1]) — index 1 is low risk.
     probability = float(clf.predict_proba([vector])[0, 1])
@@ -90,7 +112,7 @@ def scorecard_explanation_for_user(db: Session, user: User) -> dict | None:
     model = latest_model(db)
     if model is None or model.model_type != "scorecard_lr":
         return None
-    clf = joblib.load(resolve_artifact_path(model.artifact_path))
+    clf = load_model_artifact(model)
     points = explain_scorecard(clf, features_for_user(db, user))
     if points is None:
         return None

@@ -396,7 +396,7 @@ def factor_status(subscore: int) -> str:
     return "poor"
 
 
-def build_factor_breakdown(metrics: dict) -> dict:
+def build_factor_breakdown(metrics: dict, lang: str = "uz") -> dict:
     """Return every factor with its sub-score, weight, contribution and upside.
 
     ``points_contribution`` is how many points of the current 300-850 score
@@ -426,7 +426,125 @@ def build_factor_breakdown(metrics: dict) -> dict:
                 "improvement_potential": max(0, potential - score),
             }
         )
-    return {"score": score, "risk_level": risk_level, "factors": factors}
+    return {
+        "score": score,
+        "risk_level": risk_level,
+        "factors": factors,
+        # Phase 3 explainability: one human-readable paragraph, the factors
+        # ranked weakest -> strongest and an actionable "what to do next"
+        # checklist built from the weak factors.
+        "summary": build_score_summary(metrics, factors, score, risk_level, lang=lang),
+        "weakest_to_strongest": rank_factors_weakest_first(factors),
+        "checklist": build_checklist(factors, lang=lang),
+    }
+
+
+def rank_factors_weakest_first(factors: list[dict]) -> list[str]:
+    """Return factor keys ranked from weakest (lowest sub-score) to strongest."""
+    return [f["key"] for f in sorted(factors, key=lambda f: f["subscore"])]
+
+
+def build_checklist(factors: list[dict], lang: str = "uz") -> list[dict]:
+    """Actionable "what to do next" tips for weak factors, most impactful first.
+
+    Only factors still below target (status ``fair``/``poor``) make the list;
+    every item carries the factor's tip and how many points it could add.
+    ``lang`` is accepted for API symmetry; factor labels/tips are Uzbek in
+    ``FACTOR_META`` (the project's first-language convention).
+    """
+    weak = [f for f in factors if f["status"] in ("fair", "poor")]
+    weak.sort(key=lambda f: f["improvement_potential"], reverse=True)
+    return [
+        {
+            "factor_key": f["key"],
+            "label": f["label"],
+            "tip": f["tip"],
+            "improvement_potential": f["improvement_potential"],
+        }
+        for f in weak
+    ]
+
+
+def _risk_label(risk_level: str | None, lang: str) -> str:
+    """Localized risk-band label for the summary paragraph (uz/ru/en)."""
+    labels = {
+        "uz": {
+            "low": "Past xavf",
+            "medium": "O'rtacha xavf",
+            "high": "Yuqori xavf",
+            "very_high": "Juda yuqori xavf",
+        },
+        "ru": {
+            "low": "низкий риск",
+            "medium": "средний риск",
+            "high": "высокий риск",
+            "very_high": "очень высокий риск",
+        },
+        "en": {
+            "low": "low risk",
+            "medium": "medium risk",
+            "high": "high risk",
+            "very_high": "very high risk",
+        },
+    }
+    return labels.get(lang, labels["uz"]).get(risk_level or "", risk_level or "n/a")
+
+
+def build_score_summary(
+    metrics: dict,
+    factors: list[dict],
+    score: int,
+    risk_level: str,
+    lang: str = "uz",
+) -> str:
+    """One template-based paragraph explaining the score (no LLM required).
+
+    Picks the strongest factor and the biggest improvement opportunity from
+    the already-computed breakdown and renders a fixed template in uz/ru/en.
+    """
+    l = (lang or "uz").lower()
+    if l not in ("uz", "ru", "en"):
+        l = "uz"
+
+    if metrics["txn_count"] == 0:
+        if l == "ru":
+            return (
+                "Балл пока не сформирован. Добавьте транзакции и пересчитайте "
+                "балл — для оценки пока недостаточно данных."
+            )
+        if l == "en":
+            return (
+                "Your score is not formed yet. Add transactions and recalculate "
+                "— there is not enough data for an estimate."
+            )
+        return (
+            "Ball hali shakllanmagan. Tranzaksiyalar qo'shing va ballni hisoblang "
+            "— baholash uchun ma'lumotlar yetarli emas."
+        )
+
+    strongest = max(factors, key=lambda f: f["subscore"])
+    weakest = max(factors, key=lambda f: f["improvement_potential"])
+    risk = _risk_label(risk_level, l)
+    pts = weakest["improvement_potential"]
+
+    if l == "ru":
+        return (
+            f"Ваш балл {score} ({risk}). Самая сильная сторона — "
+            f"«{strongest['label']}» ({strongest['subscore']}/100). Больше всего "
+            f"баллов можно добавить через «{weakest['label']}» — до {pts} пунктов."
+        )
+    if l == "en":
+        return (
+            f"Your score is {score} ({risk}). Your strongest factor is "
+            f"{strongest['label']} ({strongest['subscore']}/100). The biggest "
+            f"opportunity is {weakest['label']} — up to {pts} points."
+        )
+    gain = f"+{pts} ballgacha" if pts > 0 else "0 ball"
+    return (
+        f"Ballingiz {score} ({risk}). Eng kuchli tomoningiz — "
+        f"{strongest['label']} ({strongest['subscore']}/100). Ballni oshirish "
+        f"uchun eng katta imkoniyat — {weakest['label']} ({gain})."
+    )
 
 
 def apply_adjustments(
@@ -725,3 +843,200 @@ def _months_start(months_back: int, now: datetime | None = None) -> datetime:
     return now.replace(
         year=year, month=month, day=1, hour=0, minute=0, second=0, microsecond=0
     )
+
+
+# ---------------------------------------------------------------------------
+# Explainable score — why did the score change between the last two snapshots
+# ---------------------------------------------------------------------------
+
+# A recalc must move at least this many points before the change explanation
+# treats it as a meaningful move (kept in sync with SCORE_ALERT_THRESHOLD).
+CHANGE_NOISE_THRESHOLD = SCORE_ALERT_THRESHOLD
+
+
+def _change_text(lang: str, uz: str, ru: str, en: str) -> str:
+    """Localize one change-explanation string (uz/ru/en, default uz)."""
+    if lang == "ru":
+        return ru
+    if lang == "en":
+        return en
+    return uz
+
+
+def explain_score_change(
+    *,
+    previous_score: int | None,
+    current_score: int | None,
+    previous_model: str | None = None,
+    current_model: str | None = None,
+    current_factors: list[dict] | None = None,
+    score_date: date | None = None,
+    lang: str = "uz",
+) -> dict:
+    """Explain the delta between the last two score snapshots, honestly.
+
+    The engine stores only the final 300-850 score (not the per-factor
+    sub-scores) for every snapshot, so the exact attribution of a historical
+    move is only possible while both snapshots came from the same model
+    version and we still have a factor breakdown to point at. When we cannot
+    honestly explain the move we say so explicitly — "Reason unavailable" —
+    instead of inventing a driver (hard rule: no fake explanations).
+
+    ``current_factors`` is the current factor breakdown (the shape produced by
+    ``build_factor_breakdown()["factors"]``). It is used only to point at which
+    factors currently dominate the score, never to claim they caused a past
+    change.
+    """
+    l = (lang or "uz").lower()
+    if l not in ("uz", "ru", "en"):
+        l = "uz"
+
+    if current_score is None:
+        return {
+            "has_score": False,
+            "previous_score": None,
+            "current_score": None,
+            "delta": None,
+            "direction": "none",
+            "reason_available": False,
+            "explanation": _change_text(
+                l,
+                "Sabab aniqlanmadi — ball hali hisoblanmagan.",
+                "Причина недоступна — балл ещё не рассчитан.",
+                "Reason unavailable — no score snapshot yet.",
+            ),
+            "drivers": [],
+            "score_date": score_date,
+            "model_version": current_model,
+        }
+
+    if previous_score is None:
+        return {
+            "has_score": True,
+            "previous_score": None,
+            "current_score": current_score,
+            "delta": None,
+            "direction": "none",
+            "reason_available": False,
+            "explanation": _change_text(
+                l,
+                "Sabab aniqlanmadi — taqqoslash uchun avvalgi o'lchov yo'q.",
+                "Причина недоступна — нет предыдущего измерения для сравнения.",
+                "Reason unavailable — no previous snapshot to compare against.",
+            ),
+            "drivers": [],
+            "score_date": score_date,
+            "model_version": current_model,
+        }
+
+
+    delta = current_score - previous_score
+    if delta > 0:
+        direction = "up"
+    elif delta < 0:
+        direction = "down"
+    else:
+        direction = "unchanged"
+
+    # Attribution is only honest when both snapshots were produced by the same
+    # engine version and we still have a factor breakdown to point at.
+    reason_available = (
+        previous_model is not None
+        and current_model is not None
+        and previous_model == current_model
+        and bool(current_factors)
+        and delta != 0
+    )
+
+    drivers: list[dict] = []
+    if reason_available:
+        ranked = sorted(current_factors, key=lambda f: f["subscore"])
+        drivers = [
+            {
+                "key": f["key"],
+                "label": f["label"],
+                "subscore": f["subscore"],
+                "status": f["status"],
+            }
+            for f in ranked
+        ]
+
+    if direction == "unchanged":
+        explanation = _change_text(
+            l,
+            f"Ball o'zgarmadi — avvalgi o'lchov bilan bir xil ({current_score}).",
+            "Балл не изменился — то же значение, что и в прошлый раз.",
+            "Score unchanged — same value as the previous snapshot.",
+        )
+    elif direction == "up" and reason_available:
+        strongest = drivers[-1] if drivers else None
+        strongest_txt = (
+            f" — eng kuchli tomon: {strongest['label']} ({strongest['subscore']}/100)"
+            if strongest
+            else ""
+        )
+        explanation = _change_text(
+            l,
+            f"Ball {previous_score} dan {current_score} ga (+{delta}) o'sdi.{strongest_txt}",
+            f"Балл вырос с {previous_score} до {current_score} (+{delta}).",
+            f"Score went up from {previous_score} to {current_score} (+{delta}).",
+        )
+    elif direction == "down" and reason_available:
+        weakest = drivers[0] if drivers else None
+        weakest_txt = (
+            f" — hozirgi eng zaif faktor: {weakest['label']} ({weakest['subscore']}/100)"
+            if weakest
+            else ""
+        )
+        explanation = _change_text(
+            l,
+            f"Ball {previous_score} dan {current_score} ga ({delta}) tushdi.{weakest_txt}",
+            f"Балл снизился с {previous_score} до {current_score} ({delta}).",
+            f"Score went down from {previous_score} to {current_score} ({delta}).",
+        )
+    else:
+        explanation = _change_text(
+            l,
+            f"Sabab aniqlanmadi — ball {previous_score} dan {current_score} ga ({delta:+}) o'zgardi.",
+            f"Причина недоступна — балл изменился с {previous_score} до {current_score}.",
+            f"Reason unavailable — score changed from {previous_score} to {current_score}.",
+        )
+
+    return {
+        "has_score": True,
+        "previous_score": previous_score,
+        "current_score": current_score,
+        "delta": delta,
+        "direction": direction,
+        "reason_available": reason_available,
+        "explanation": explanation,
+        "drivers": drivers,
+        "score_date": score_date,
+        "model_version": current_model,
+    }
+
+
+def get_score_change_explanation(
+    db: Session, user: User, lang: str = "uz"
+) -> dict:
+    """Build the change explanation from the user's last two snapshots."""
+    repo = CreditScoreRepository(db)
+    snapshots = repo.list_for_user(user.id, skip=0, limit=2)
+    current = snapshots[0] if snapshots else None
+    previous = snapshots[1] if len(snapshots) > 1 else None
+
+    current_factors = None
+    if current is not None:
+        metrics = compute_metrics(db, user)
+        current_factors = build_factor_breakdown(metrics, lang=lang)["factors"]
+
+    return explain_score_change(
+        previous_score=previous.score if previous is not None else None,
+        current_score=current.score if current is not None else None,
+        previous_model=previous.model_version if previous is not None else None,
+        current_model=current.model_version if current is not None else None,
+        current_factors=current_factors,
+        score_date=current.score_date if current is not None else None,
+        lang=lang,
+    )
+

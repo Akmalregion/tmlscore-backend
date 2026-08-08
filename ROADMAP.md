@@ -61,7 +61,7 @@ Maqsad: mavjud ishni yakunlash va hujjatlar/UI bo'shliqlarini yopish.
 | 0.2 | README yangilash | ✅ DONE (2026-08-08) | endpoint jadvaliga budgets/loans/exports/debts/savings/sms/zakat/net-worth qo'shildi; test soni 299; Docker 3.13-slim |
 | 0.3 | CSV import frontend UI | ✅ DONE (2026-08-08) | transactions view'ga file-input + upload + natija/tarix paneli + shablon |
 | 0.4 | Frontend nuqsonlar | ✅ DONE (2026-08-08) | `loadSMS` duplikati birlashtirildi, eskirgan CSV matni tozalandi |
-| 0.5 | ML orphan-artifact tozalash | 🟡 OPEN | `ml_artifacts/` 3 ta, registry 1 ta — Faza 1.5 ga ko'chirildi |
+| 0.5 | ML orphan-artifact tozalash | ✅ DONE (2026-08-08) | `scripts/cleanup_ml_artifacts.py` (dry-run + `--delete`) + `GET/DELETE /ml/artifacts` (Phase 2) |
 
 ## Faza 1 — Stability + Loans Decision + Docs + CSV UI (2026-08-08)
 
@@ -98,8 +98,33 @@ scorecard_points). Qolgani:
 | # | Band | Izoh |
 |---|---|---|
 | 3.1 | "Why this score" barcha model tiplari uchun (SHAP yoki permutation-based) | hozir faqat scorecard_lr |
-| 3.2 | Health skor konsolidatsiyasi (credit score + card health + zakat + budget) — "Financial Health" paneli | dashboard |
-| 3.3 | Financing Readiness indikatori (Approval Odds + affordability + Shariah-ready) | loans/eligibility asosida |
+| 3.2 | Health skor konsolidatsiyasi (credit score + card health + zakat + budget) — "Financial Health" paneli | ✅ DONE (2026-08-08): `GET /financial-health` + "Moliyaviy salomatlik" view — 5 ustun: likvidlik, qarz yuki, tejamkorlik, ball holati, ma'lumot sifati |
+| 3.3 | Financing Readiness indikatori (Approval Odds + affordability + Shariah-ready) | 🟡 PARTIAL: Approval Odds (`/loans/eligibility`) + affordability (`/tools/affordability`) bor; Shariah-ready hali yo'q |
+
+### Faza 3 (beta polish, 2026-08-08 — BAJARILDI)
+
+Deep score explainability, financial health summary, recommendations UX
+polish, ML orphan-artifact cleanup — **islamic financing mahsulotlarisiz**:
+
+- ✅ `GET /credit-scores/factors` → `summary` (uz/ru/en) + `weakest_to_strongest`
+  + `checklist` (kuchsiz faktorlardan tuzilgan "Nima qilish kerak?" rejasi).
+- ✅ Score view: summary paragrafi, checklist kartasi, faktorlar reytingi,
+  ball-tarixi ro'yxati (har bir o'lchov oldingisiga nisbatan delta bilan).
+- ✅ `GET /financial-health` endpoint + frontend "Moliyaviy salomatlik" view
+  (5 ustun, 0–100 umumiy skor, pillarga "Ko'rish" tugmalari).
+- ✅ Tavsiyalar bo'sh holati endi foydalanuvchini avval ball hisoblashga yo'naltiradi.
+- ✅ `scripts/cleanup_ml_artifacts.py` — registry/disks drifini xabar qiladi,
+  `--delete` bilan faqat orphan `ml-v<N>` larni o'chiradi (ro'yxatdagi versiya
+  hech qachon o'chirilmaydi).
+- ✅ Pydantic `model_`/`model_type` namespace ogohlantirishlari tozalandi
+  (toza startup).
+- ✅ Ball shkalasi matni 300–850 ga tuzatildi (eskirgan "300 – 900" o'chirildi).
+- ✅ "So'nggi tranzaksiyalar" tartibi tuzatildi — ro'yxat xronologik ko'rinadi
+  (eng eski yuqorida, **eng yangisi oxirida**); `scripts/fix_future_transactions.py`
+  (dry-run + `--apply`) eski seeddan qolgan 1294 ta kelajak sanali tranzaksiyani
+  o'tmishga surdi.
+- ✅ Testlar: 319 → **343 passed** (+24: explainability 10, financial health
+  service 9, integration 4, tranzaksiyalar tartibi 1).
 
 ## Faza 4 — Islamic Finance Foundation (4–6 hafta)
 

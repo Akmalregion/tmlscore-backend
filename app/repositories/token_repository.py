@@ -31,6 +31,13 @@ class RefreshTokenRepository(BaseRepository[RefreshToken]):
         token.revoked_at = datetime.now(timezone.utc)
         self.db.commit()
 
+    def revoke_by_id(self, token_id: int) -> None:
+        """Revoke a refresh token by id (used when its session is revoked)."""
+        token = self.db.get(RefreshToken, token_id)
+        if token is not None:
+            token.revoked_at = datetime.now(timezone.utc)
+            self.db.commit()
+
     def revoke_all_for_user(self, user_id: int) -> None:
         """Revoke every active refresh token belonging to a user."""
         self.db.execute(

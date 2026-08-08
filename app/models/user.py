@@ -79,6 +79,9 @@ class User(Base):
         "Notification", back_populates="user", cascade="all, delete-orphan"
     )
     debts = relationship("Debt", back_populates="user", cascade="all, delete-orphan")
+    disputes = relationship(
+        "Dispute", back_populates="user", cascade="all, delete-orphan"
+    )
     savings_goals = relationship(
         "SavingsGoal", back_populates="user", cascade="all, delete-orphan"
     )

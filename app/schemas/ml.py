@@ -133,6 +133,9 @@ class TrainingResultRead(BaseModel):
     features: list[str]
     trained_at: datetime | None = None
 
+    # ``model_type`` is an API field, not a Pydantic namespace guard.
+    model_config = ConfigDict(protected_namespaces=())
+
 
 class ModelRegistryRead(BaseModel):
     """One row of the model registry (GET /ml/models)."""
@@ -147,7 +150,8 @@ class ModelRegistryRead(BaseModel):
     training_rows: int | None = None
     trained_at: datetime | None = None
 
-    model_config = ConfigDict(from_attributes=True)
+    # ``model_type`` is an API field, not a Pydantic namespace guard.
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
 
 class AIPredictionRead(BaseModel):
@@ -164,7 +168,8 @@ class AIPredictionRead(BaseModel):
     # “why this score” breakdown of the predicted risk.
     scorecard_points: ScorecardExplanation | None = None
 
-    model_config = ConfigDict(from_attributes=True)
+    # ``model_version`` is an API field, not a Pydantic namespace guard.
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
 
 class AIPredictionList(BaseModel):
@@ -195,4 +200,7 @@ class ModelDriftRead(BaseModel):
     scored_rows: int
     bins: list[DriftBin]
     scored_at: datetime | None = None
+
+    # ``model_type`` is an API field, not a Pydantic namespace guard.
+    model_config = ConfigDict(protected_namespaces=())
 

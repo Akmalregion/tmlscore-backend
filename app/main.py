@@ -17,7 +17,10 @@ from app.api.cards import router as cards_router
 from app.api.credit_scores import router as credit_scores_router
 from app.api.dashboard import router as dashboard_router
 from app.api.debts import router as debts_router
+from app.api.disputes import router as disputes_router
 from app.api.exports import router as exports_router
+from app.api.financial_health import router as financial_health_router
+from app.api.financial_report import router as financial_report_router
 from app.api.imports import router as imports_router
 from app.api.loans import router as loans_router
 from app.api.ml import router as ml_router
@@ -27,6 +30,7 @@ from app.api.recommendations import router as recommendations_router
 from app.api.savings import router as savings_router
 from app.api.sms import router as sms_router
 from app.api.transactions import router as transactions_router
+from app.api.tools import router as tools_router
 from app.api.users import router as users_router
 from app.api.zakat import router as zakat_router
 from app.auth.router import router as auth_router
@@ -125,11 +129,15 @@ app.include_router(dashboard_router)
 app.include_router(credit_scores_router)
 app.include_router(recommendations_router)
 app.include_router(debts_router)
+app.include_router(disputes_router)
 app.include_router(exports_router)
 app.include_router(savings_router)
 app.include_router(sms_router)
 app.include_router(zakat_router)
 app.include_router(net_worth_router)
+app.include_router(tools_router)
+app.include_router(financial_health_router)
+app.include_router(financial_report_router)
 app.include_router(ml_router)
 
 # Serve uploaded files (avatars, CSV imports, ...) as static content.

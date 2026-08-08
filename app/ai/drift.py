@@ -12,13 +12,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import joblib
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.features import features_for_user
 from app.ai.metrics import psi_distribution, psi_interpretation
-from app.ai.predict import latest_model, resolve_artifact_path
+from app.ai.predict import latest_model, load_model_artifact
 from app.models.ml_model import MLModel
 from app.models.user import User
 
@@ -28,8 +27,12 @@ class DriftNotAvailableError(Exception):
 
 
 def _model_scores(db: Session, model: MLModel) -> list[float]:
-    """P(low risk) for every scoreable user using the given artifact."""
-    clf = joblib.load(resolve_artifact_path(model.artifact_path))
+    """P(low risk) for every scoreable user using the given artifact.
+
+    Raises :class:`~app.ai.predict.ModelArtifactNotFoundError` when the
+    registered artifact is missing on disk.
+    """
+    clf = load_model_artifact(model)
     scores: list[float] = []
     users = db.scalars(select(User)).all()
     for user in users:

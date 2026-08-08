@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.credit_score import (
     CreditScoreList,
     CreditScoreRead,
+    ScoreChangeExplanation,
     ScoreFactorBreakdown,
     ScoreSimulation,
 )
@@ -19,6 +20,7 @@ from app.services.credit_score_service import (
     build_factor_breakdown,
     compute_metrics,
     get_latest,
+    get_score_change_explanation,
     list_history,
     recalculate,
     simulate_score_adjustments,
@@ -70,6 +72,24 @@ def get_score_history(
     """List score snapshots newest-first for trend charts."""
     items, total = list_history(db, current_user.id, skip=skip, limit=limit)
     return CreditScoreList(total=total, items=[to_schema(item) for item in items])
+
+
+@router.get("/change", response_model=ScoreChangeExplanation)
+def get_score_change_explanation_endpoint(
+    lang: str = Query(default="uz", pattern="^(uz|ru|en)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ScoreChangeExplanation:
+    """Explain the score move between the last two snapshots (or why not).
+
+    ``reason_available`` is ``False`` — and the text explicitly says
+    "Reason unavailable" — whenever the engine cannot honestly attribute the
+    move (no previous snapshot, different model versions, no factor
+    breakdown). The endpoint never fabricates a driver.
+    """
+    return ScoreChangeExplanation(
+        **get_score_change_explanation(db, current_user, lang=lang)
+    )
 
 
 @router.get("/factors", response_model=ScoreFactorBreakdown)
