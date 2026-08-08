@@ -1,0 +1,360 @@
+# TMLScore Project Status
+
+> Audit natijalari — Faza 0 (Complete Project Audit). Sana: 2026-08-08.
+> Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
+> Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
+
+## 1. Executive Summary
+
+TMLScore — FastAPI ustiga qurilgan, AI yordamida ishlaydigan shaxsiy moliya va
+kredit-skorlash platformasi. Loyiha sog'lom holatda: qatlamli arxitektura (API →
+Service → Repository → Model), to'liq auth moduli (JWT + refresh rotation +
+RBAC + audit log + rate limit), kredit-ball qoida dvigateli (300–850), ML
+pipeline (LightGBM/XGBoost/CatBoost/sklearn/scorecard), tranzaksiya moduli,
+CSV/SMS import, dashboard, kartalar, byudjetlar, qarzlar, jamg'arma maqsadlari,
+Approval Odds, eksport va Zakat kalkulyatori mavjud.
+
+**Yakuniy holat: HEALTHY.** 280 ta testning barchasi o'tadi, DB migratsiyalar
+head holatda, Redis va PostgreSQL ishlayapti, jonli DB'da real ma'lumotlar bor
+(4182 foydalanuvchi, 7857 tranzaksiya).
+
+Asosiy kamchiliklar: (1) ba'zi backend modullarning (CSV import, audit-log)
+frontendda UI si yo'q, (2) `loans` jadvali uchun CRUD API yo'q — faqat
+eligibility hisob-kitobi, (3) Shariah/halal moliyalashtirish (Murabaha, Ijara,
+...) to'liq yo'q — faqat Zakat bor, (4) README eskirgan.
+
+## 2. Technology Stack
+
+Faqat repozitoriyada tasdiqlangan texnologiyalar:
+
+| Qatlam | Texnologiya | Versiya | Izoh |
+|---|---|---|---|
+| Til | Python | 3.13 (requires-python >=3.13) | `venv` — CPython 3.13 |
+| Web framework | FastAPI | 0.138.2 | + uvicorn 0.49.0 |
+| Validation | Pydantic / pydantic-settings | 2.13.4 / 2.14.2 | `app/core/config.py` |
+| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 11 migratsiya, head da |
+| DB | PostgreSQL | 16 (Docker) | Jonli: localhost:5432/tmlscore |
+| Cache/rate-limit | Redis | 7 (Docker) | Jonli: ishlayapti (PING OK) |
+| Auth | python-jose + pwdlib | 3.5.0 / 0.3.0 | JWT HS256 + Argon2 |
+| ML | scikit-learn 1.9.0, lightgbm 4.7.0, catboost 1.2.10, xgboost 3.4.0, pandas 3.0.5, numpy 2.5.1 | | xgboost Docker'da `--no-deps` |
+| Frontend | Vanilla JS SPA | — | Chart.js 4.4.1 (CDN) |
+| Telegram bot | aiogram | 3.30.0 | Admin monitoring + drift alert |
+| Scheduling | apscheduler | 3.11.0 | Drift tekshiruvi |
+| Test | pytest 9.1.1 + httpx 0.28.1 | | TestClient |
+| Container | Docker / docker-compose | — | Postgres 16 + Redis 7 + API |
+
+**Yo'q (tasdiqlanmagan):** TypeScript, Tailwind, React/Next, LLM provayderlar,
+SHAP. Model versioning DB'da `ml_models` orqali bor.
+
+## 3. Current Architecture
+
+Qatlamli Clean Architecture (ARCHITECTURE.md va `app/` tuzilishi bilan mos):
+
+```
+HTTP / REST
+   ↓
+API layer        app/api (17 router) + app/auth
+   ↓
+Service layer    app/services (22 servis)
+   ↓
+Repository layer app/repositories (16 repository)
+   ↓
+Data layer       app/models (18 model) + app/db + alembic/
+   ↓
+Infrastructure   PostgreSQL · Redis · Docker · Telegram bot
+```
+
+- AI/ML alohida qatlamda: `app/ai/` (features, train, predict, scorecard, woe,
+  metrics, selection, drift).
+- SPA static: `app/static/` (index.html + css + js), `/` orqali servis qilinadi.
+- Telegram bot: `app/telegram_bot/` (admin-only handlerlar + drift monitor).
+- Ilova `lifespan`'da botni start qiladi (`start_bot`), token bo'lmasa o'tkazib
+  yuboradi.
+
+Arxitektura izchil va toza. Asosiy oqimlar (tranzaksiya → score → tavsiya →
+ML bashorat) bir-biriga ulangan.
+
+## 4. Database Status
+
+18 ta amaliy jadval + `alembic_version`. Jonli DB tekshirildi — barcha jadvallar
+mavjud va migratsiya `j2k3l4m5n6o7` (head) da.
+
+| Jadval | Maqsad | Muhim maydonlar | Status |
+|---|---|---|---|
+| users | Foydalanuvchi | email, passport_number (unique), monthly_income, employment_status, role, is_active | ✅ |
+| transactions | Kirim/chiqim | user_id, category_id (SET NULL), card_id (SET NULL), amount, transaction_type, currency, source, dedup_hash | ✅ 2 index (user_date, dedup partial unique) |
+| categories | Kategoriyalar | name, category_type, is_system, user_id | ✅ unique(user_id,name) |
+| credit_scores | Ball snapshottlari | score 300–850, risk_level, explanation, model_version, score_date | ✅ |
+| loans | Kreditlar | loan_amount, interest_rate, loan_term_months, monthly_payment, remaining_balance, status, due_date | ⚠️ faqat model — CRUD API yo'q |
+| recommendations | AI tavsiyalar | title, description, recommendation_type, priority, potential_impact, is_read/applied | ✅ |
+| uploaded_files | CSV import metadatasi | filenames, file_path, status, total/imported/error_rows | ✅ |
+| audit_logs | Xavfsizlik trail | action, ip_address, user_agent, details JSON | ✅ |
+| sessions | Login sessiyalar | user_id, refresh_token_id, ip, expires_at, revoked_at | ✅ |
+| refresh_tokens | Refresh tokenlar | token_hash (SHA-256, unique), expires_at, revoked_at, replaced_by | ✅ |
+| ai_predictions | ML bashoratlar | prediction (good/attention), confidence, model_version | ✅ |
+| user_preferences | 1:1 sozlamalar | currency, language, theme, notifications, score_change_alerts | ✅ unique(user_id) |
+| notifications | In-app xabarlar | type, title, body, is_read, read_at | ✅ |
+| ml_models | Model registry | version (unique), model_type, artifact_path, features, metrics | ✅ append-only |
+| debts | Qarzlar | direction, counterparty, amount, remaining, due_date, status | ✅ index(user_id,status) |
+| savings_goals | Jamg'arma maqsadlari | title, target/current_amount, monthly_target, deadline, status | ✅ index(user_id,status) |
+| payment_cards | Kartalar | last4 (PAN saqlanmaydi!), masked_number, network, status, limits, is_default | ✅ index(user_id,is_default) |
+| budgets | Byudjetlar | category_id (NULL=umumiy), monthly_limit, alert_threshold_pct, is_active | ✅ index(user_id,category_id) |
+
+Dublikat/ustma-ust modellar: jiddiy yo'q. `loans` jadvali "dormant" — Eligibility
+hisob-kitobi uni o'qiydi, lekin uni yaratadigan yo'l yo'q. `transactions.category`
+(denormalized legacy label) `category_id` bilan parallel saqlanadi — ataylab.
+
+## 5. API Status
+
+~105 endpoint, 18 router + auth. Barchasi Bearer auth talab qiladi (register,
+login, verify-email, forgot/reset, health, static bundan mustasno). Admin-only:
+`/users` CRUD, `/auth/admin/users`, `/ml/train`, `/ml/models`, `/ml/drift`.
+
+**Ishlayotgan (to'liq) modullar:**
+- Auth: register/login/refresh-rotation/logout/logout-all/me/forgot/reset/verify-email
+- Profile: me PATCH/DELETE, change-password, avatar, preferences GET/PUT
+- Notifications: list, unread-count, read-one/all, delete-one/all
+- Categories: CRUD (system read-only, ownership scoped)
+- Transactions: CRUD, summary, search/filter/sort/pagination
+- Cards: CRUD, freeze/unlock/lock, adopt, analytics, transactions, send-notifications
+- CSV import: upload, history, template
+- Dashboard: summary, monthly, categories
+- Credit scores: recalculate, me, history, factors, simulate
+- Recommendations: generate, list, get, patch, score-forecast
+- Debts: CRUD, summary, pay
+- Savings goals: CRUD, summary, contribute
+- SMS: parse-preview, parse (dedup bilan tranzaksiyaga aylantiradi)
+- Zakat: calculate
+- Budgets: CRUD, summary, check-alerts
+- Loans: eligibility (Approval Odds)
+- Exports: transactions.csv, score-history.csv, report.html (BOM'li CSV, PDF)
+- ML: train (admin), models list/get (admin), predict, predictions, drift (admin)
+
+**Eskirgan matn:** `app/static/index.html:742` — "CSV import: `POST
+/transactions/csv/import`" noto'g'ri (real: `POST /imports/csv`).
+
+**Bo'shliqlar:** `loans` CRUD yo'q; `audit_logs` uchun ko'rish API si yo'q; CSV
+import uchun frontend tugma/forma yo'q (faqat `/docs` orqali).
+
+## 6. Authentication & Security
+
+| Mavzu | Holat | Izoh |
+|---|---|---|
+| Access token | ✅ | JWT HS256, 30 daqiqa |
+| Refresh token | ✅ | 30 kun, SHA-256 hash saqlanadi, rotation + replaced_by, logout-all |
+| Parol hashing | ✅ | Argon2 (`pwdlib.recommended`) |
+| RBAC | ✅ | `require_roles("admin")`, role user/admin |
+| Email verification | ✅ | Service token + verify-email endpoint |
+| Password reset | ✅ | Token, barcha sessiyalarni revoke qiladi |
+| Rate limiting | ✅ | Redis fixed-window; login IP/email, register, forgot; fails open |
+| Audit log | ✅ | register/login/refresh/logout/password + IP/UA |
+| CORS | ✅ | Faqat `CORS_ORIGINS` originlar |
+| Upload xavfsizligi | ✅ | Avatar (JPEG/PNG/WebP, size-limit), CSV fayl tekshiruvi |
+| `.env` xavfsizligi | ✅ | `.env` `.gitignore`'da |
+| PAN xavfsizligi | ✅ | Faqat last4/masked saqlanadi |
+
+**Xavf/cheklovlar (hujjatlashtirilgan, hozircha o'zgartirilmaydi):**
+- `forgot-password` reset-tokeni javobda qaytariladi (dev qulayligi; production
+  uchun real email kerak).
+- `register` javobida verification-token qaytariladi (email jo'natilmaydi).
+- Rate limit "fails open" — Redis tushsa so'rov o'tkazib yuboriladi (ataylab).
+- Non-auth endpointlar uchun rate limit yo'q.
+- Passport_number, birth_date, phone PII hisoblanadi; GDPR/privasiya siyosati
+  hujjati yo'q.
+
+## 7. ML / Scoring Status
+
+**1) Qoida dvigateli (rule-v1)** — `app/services/credit_score_service.py`
+- 7 omil: income_stability .23, savings_discipline .19, payment_discipline .15,
+  data_depth .13, account_maturity .10, profile_reliability .10, savings_goals .10
+- 300–850 ball; risk bandlari: low ≥720, medium ≥660, high ≥580, very_high <580
+- `evaluate()` sof (DB'siz, unit-testlangan); `compute_metrics()` DB dan oladi
+- Ball o'zgarishi ≥5 ball bo'lsa in-app notification (preferensiyaga qarab)
+- Faktor breakdown + "what-if" simulyator endpointlari bor
+
+**2) Feature engineering** — `app/ai/features.py`
+- 13 ta tartiblangan feature, qoida dvigatelining metrikalaridan olinadi
+- `FEATURE_NAMES` pozitsion — qayta tartiblash retrain talab qiladi
+
+**3) Training** — `app/ai/train.py`
+- 5 backend: lightgbm, xgboost, catboost, gradient_boosting, scorecard_lr
+- Surrogate label: rule-engine "low risk" (score ≥720) → 1, aks holda 0
+- ≥10 labelable user talab; append-only versiyalar `ml-vN`
+- Metrics: accuracy, precision, recall, F1, ROC-AUC, decile table, KS,
+  probability distribution, VIF, feature importances
+
+**4) Scorecard** — `app/ai/scorecard.py` + `woe.py`
+- WOE binning + logistic regression, PDO=20 scale → 300–850
+- `scorecard_points()` — har bir feature uchun ball hissasi ("why this score")
+
+**5) Prediction** — `app/ai/predict.py`
+- `ai_predictions` ga saqlanadi; threshold 0.5 → good/attention
+- `scorecard_explanation_for_user` — scorecard model uchun breakdown + uzcha label
+
+**6) Drift** — `app/ai/drift.py`
+- PSI hisobi, status good/monitor/action; Telegram bot orqali adminlarga alert
+
+**Jonli holat:** DB'da 1 ta `ml_models` yozuvi; `ml_artifacts/` da 3 ta
+(`ml-v1`, `ml-v2`, `ml-v3` directorilar) — 2 tasi registry'da yo'q (orphan).
+Real default/repayment ma'lumotlari yo'q — hamma label surrogate. Kutilgan holat.
+
+## 8. Financial Features
+
+| Xususiyat | Holat | Izoh |
+|---|---|---|
+| Kirim/Chiqim/Tranzaksiyalar | ✅ IMPLEMENTED | CRUD, summary, filter/sort/pagination |
+| Kategoriyalar | ✅ IMPLEMENTED | 15 system kategoriya seed qilingan |
+| Qarzlar (Debt) | ✅ IMPLEMENTED | borrowed/lent, pay, summary, overdue |
+| Jamg'arma maqsadlari | ✅ IMPLEMENTED | Credit Builder, contribute, progress |
+| To'lov xulq-atvori | ⚠️ PARTIAL | Faqat `payment_discipline` (negative-month ratio); real to'lov tarixi yo'q |
+| Cash flow | ✅ IMPLEMENTED | dashboard summary/monthly/categories |
+| Moliyaviy salomatlik | ✅ IMPLEMENTED | karta health score (0–100) + score factorlar |
+| Kredit risk | ✅ IMPLEMENTED | rule engine + ML surrogate + risk_level |
+| CSV import | ✅ backend / ⚠️ UI yo'q | dedup, template, tarix |
+| SMS parsing | ✅ IMPLEMENTED | Uzcard/Humo/Click/Payme, preview+parse |
+| Byudjet + alertlar | ✅ IMPLEMENTED | oylik progress, 80% threshold, dedup alertlar |
+| Approval Odds (loans) | ✅ IMPLEMENTED | 4 omil: score, DTI, income, data depth |
+| Eksport | ✅ IMPLEMENTED | CSV (BOM) + HTML report (print/PDF) |
+| Net worth balansi | ❌ MISSING | Roadmap P2 #13 — kodda yo'q |
+| Kredit kalkulyator | ❌ MISSING | Roadmap P2 #12 — kodda yo'q |
+| Loans CRUD | ❌ MISSING | `loans` jadvali bor, API yo'q |
+
+## 9. Islamic Finance Status
+
+| Xususiyat | Holat | Izoh |
+|---|---|---|
+| Zakat | ✅ IMPLEMENTED | 2.5% net_assets, nisab 85g oltin, gold_price UZS/gram, API + UI + testlar |
+| Shariah-compliance tekshiruvi | ❌ MISSING | Kodda yo'q |
+| Murabaha | ❌ MISSING | Kodda yo'q |
+| Ijara | ❌ MISSING | Kodda yo'q |
+| Musharakah / Mudarabah | ❌ MISSING | Kodda yo'q |
+| Halal/Riba-free yorliqlash | ❌ MISSING | Kodda yo'q (`loans.interest_rate` riba modeli bilan) |
+| Sukuk / purification | ❌ MISSING | Kodda yo'q |
+
+Eslatma: `loans.interest_rate` an'anaviy foizli kreditga mos — Shariah
+yo'nalishda bu model qayta ko'rib chiqilishi kerak. Zakat — yo'nalishga mos
+yagona mavjud komponent.
+
+## 10. Frontend Status
+
+Vanilla JS SPA (Chart.js 4.4.1 CDN). `index.html` 52KB, `app.js` 96KB,
+`style.css` 51KB. 14 ta view: dashboard, score, transactions, cards, budgets,
+loans, debts, savings, sms, zakat, recommendations, ml, profile + auth view.
+
+- i18n: uz / ru / en (`LANG_LS`)
+- Tema: light/dark toggle (orange `#F5A300`)
+- Dashboard: ball gauge, monthly/category chartlar, mini-tranzaksiyalar
+- Score: gauge + risk + tarix + faktor breakdown + what-if simulyator
+- Notification bell: badge + dropdown + read-all
+- Byudjet: summary + ro'yxat + modal + alert check
+- Approval Odds: gauge + factorlar + sabablar + keyingi qadamlar
+- Eksport tugmalari: score CSV, hisobot PDF, transactions CSV
+- Karta: health score, freeze/lock, adopt, analytics, settings modal
+
+**Backend↔Frontend ulanish:**
+- ✅ Ulangan: auth, profil, skor, tranzaksiyalar, kartalar, byudjet, qarzlar,
+  jamg'arma, SMS, zakat, tavsiyalar, ML (predict), notification, eksport, loans
+- ⚠️ UI si yo'q: CSV import, import tarixi, ML train/model registry/drift
+  (admin), audit-log, sessions/devices (Security Center)
+
+**Frontend nuqsonlari:**
+- `app.js:1822/1824` — `async function loadSMS() {}` ikki marta bo'sh funksiya
+  (SMS view avtomatik yuklamaydi; `previewSMS`/`parseSMS` tugmalar orqali ishlaydi)
+- `app.js:1533` — takrorlangan section sharhi
+- `index.html:742` — eskirgan CSV import manzili matni
+
+## 11. Testing Status
+
+Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
+
+- **Total: 280** | **Passed: 280** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~82 soniya
+- 20 unit test fayli + 10 integration test fayli
+- Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
+  score alerts, recommendation engine, ML (features, metrics, selection, woe,
+  scorecard, artifact paths), budget, card, debt, savings, loan, export, sms,
+  zakat, static frontend + barcha modul integration testlari
+- Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
+- 257 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
+  deprecation) — jiddiy emas
+
+## 12. Docker / Deployment Status
+
+- `Dockerfile`: python:3.13-slim, pinlangan deps, xgboost `--no-deps` (nvidia
+  wheel muammosini yechish), `libgomp1` (lightgbm/xgboost), HEALTHCHECK curl,
+  CMD `alembic upgrade head && uvicorn`
+- `docker-compose.yml`: db (Postgres 16, healthcheck), redis (Redis 7,
+  healthcheck), api (depends_on healthy, uploads + ml_artifacts volume'lar)
+- Migratsiyalar container startida avtomatik ishlaydi
+- **Lokal ish muhtiti tasdiqlandi:** DB head da, Redis PING OK, 280 test o'tadi
+- Docker build bu muhitda ishga tushirib tekshirilmadi (faqat fayllar tahlili)
+- Qayd: README "Python 3.14 target in Docker" deydi, Dockerfile esa 3.13 — README xatosi
+
+## 13. Technical Debt
+
+| Daraja | Muammo |
+|---|---|
+| **HIGH** | `loans` jadvali dormant — CRUD API yo'q, foydalanuvchi kredit yarata olmaydi |
+| **HIGH** | README eskirgan: endpoint jadvalida budgets/loans/exports/debts/savings/sms/zakat yo'q; test soni 236 (hozir 280); "3.14 Docker" noto'g'ri |
+| **MEDIUM** | CSV import va import tarixi uchun frontend UI yo'q |
+| **MEDIUM** | `ml_artifacts/` da 3 artifact, registry'da 1 yozuv — 2 orphan fayl |
+| **MEDIUM** | Telegram bot TODO'lar: `admin.py:50` stats DB dan, `drift.py:83` alert tarixi DB dan |
+| **LOW** | `app.js` — `loadSMS` ikki marta bo'sh; eskirgan CSV import matni |
+| **LOW** | Pydantic `model_*` warninglari, joblib/numpy deprecation (cosmetic) |
+| **LOW** | Coverage hisoboti yo'q |
+
+## 14. Critical Problems
+
+Jiddiy "buzilgan" narsa topilmadi — asosiy tizim ishlaydi. Strategik muammolar:
+
+1. **Shariah/halal moliyaviy mahsulot modeli yo'q** — loyiha "ethical/Shariah-
+   conscious financing" yo'nalishida, lekin `loans.interest_rate` an'anaviy riba
+   modeliga asoslangan; Murabaha/Ijara uchun na model, na API bor.
+2. **Real to'lov/default ma'lumotlari yo'q** — ML model "surrogate" bo'lib
+   qoladi; bank hamkorlik yoki yangi data manbai talab qilinadi.
+3. **CSV import UI'siz qolgan** — backend to'liq, lekin foydalanuvchi
+   foydalana olmaydi (faqat SMS va manual kiritish bor).
+
+## 15. Missing Features
+
+1. **Net worth balansi** (aktiv − passiv)
+2. **Kredit kalkulyator + ta'lim**
+3. **Loans CRUD + to'lov jadvali**
+4. **AI avto-kategorizatsiya**
+5. **Security Center / faollik monitoringi** (audit_log/session bor, UI yo'q)
+6. **Telegram Mini App** (faqat admin bot bor)
+7. **Ovozli kiritish / chek OCR / fiskal QR**
+8. **Karta sinxronizatsiyasi** (bank API hamkorligi)
+9. **Marketplace**
+10. **Murabaha / Ijara / Shariah-compliance / Sukuk / purification**
+11. **Credit Builder yo'l xaritasi**
+
+## 16. Recommended Development Order
+
+Faza 0 yakuniga ko'ra (haqiqiy auditga asoslangan):
+
+**Tezda (1–2 hafta):**
+1. Uncommitted ishni (budgets, loans/eligibility, exports, score alerts + 44
+   test) ko'rib chiqib **commit** qilish.
+2. README ni yangilash (endpoint jadvali, test soni, Docker versiyasi).
+3. CSV import + import tarixi uchun frontend UI qo'shish.
+4. `loadSMS` va boshqa kichik frontend nuqsonlarini tozalash.
+
+**Faza 1 — "Ball shaffofligi va mahsulot to'liqligi" (2–4 hafta):**
+- Loans CRUD (Mening kreditlarim) + to'lov jadvali → eligibility real data bilan
+- Net worth balansi, kredit kalkulyator + ta'lim
+- Security Center (sessions/devices UI, audit-log)
+- ML registry orphan-artifact tozalash + `/ml/drift` UI (admin)
+
+**Faza 2 — "Islamic Finance Foundation":**
+- Shariah-compliance konsepti (Shariah omilini score modeliga qo'shish)
+- Murabaha modeli (markup, xarajat tarkibi, jadval) — `loans` jadvalini
+  kengaytirish yoki yangi `financing_contracts` jadvali
+- Ijara (ijara + iqtina'), Musharakah/Mudarabah hisoblash modullari
+- Halal/Riba-free yorliqlash va filtrlash
+
+**Faza 3 — "Ekosistema":**
+- Telegram Mini App, avto-kategorizatsiya, OCR/QR import, karta sinxron,
+  marketplace
+
+(To'liq tartib va mustaqillik tahlili ROADMAP.md da.)

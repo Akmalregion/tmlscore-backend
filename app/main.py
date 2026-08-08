@@ -12,11 +12,14 @@ from starlette.requests import Request
 from sqlalchemy import text
 
 from app.api.categories import router as categories_router
+from app.api.budgets import router as budgets_router
 from app.api.cards import router as cards_router
 from app.api.credit_scores import router as credit_scores_router
 from app.api.dashboard import router as dashboard_router
 from app.api.debts import router as debts_router
+from app.api.exports import router as exports_router
 from app.api.imports import router as imports_router
+from app.api.loans import router as loans_router
 from app.api.ml import router as ml_router
 from app.api.profile import router as profile_router
 from app.api.recommendations import router as recommendations_router
@@ -85,13 +88,16 @@ app.include_router(profile_router)
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(categories_router)
+app.include_router(budgets_router)
 app.include_router(cards_router)
 app.include_router(transactions_router)
 app.include_router(imports_router)
+app.include_router(loans_router)
 app.include_router(dashboard_router)
 app.include_router(credit_scores_router)
 app.include_router(recommendations_router)
 app.include_router(debts_router)
+app.include_router(exports_router)
 app.include_router(savings_router)
 app.include_router(sms_router)
 app.include_router(zakat_router)

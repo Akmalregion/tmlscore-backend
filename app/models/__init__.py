@@ -6,6 +6,7 @@ before Alembic (autogenerate) and the application inspect the schema.
 
 from .ai_prediction import AIPrediction
 from .audit_log import AuditLog
+from .budget import Budget
 from .category import Category
 from .credit_score import CreditScore
 from .debt import Debt
@@ -25,6 +26,7 @@ from .user_preference import UserPreference
 __all__ = [
     "AIPrediction",
     "AuditLog",
+    "Budget",
     "Category",
     "CreditScore",
     "Debt",

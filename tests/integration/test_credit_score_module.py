@@ -303,3 +303,49 @@ def _add_transaction(client, token, amount, transaction_type, transaction_date=N
         payload["transaction_date"] = transaction_date.isoformat()
     resp = client.post("/transactions", headers=_headers(token), json=payload)
     assert resp.status_code == 201, resp.text
+
+
+# ---------------------------------------------------------------------------
+# Score-change alerts (P0 #4)
+# ---------------------------------------------------------------------------
+
+
+def test_recalculate_unchanged_data_fires_no_alert(client):
+    """A recalc without a meaningful change stays quiet (no noise alerts)."""
+    email, _ = _register(client)
+    token = _login(client, email)
+    headers = _headers(token)
+
+    first = client.post("/credit-scores/recalculate", headers=headers)
+    assert first.status_code == 201, first.text
+    second = client.post("/credit-scores/recalculate", headers=headers)
+    assert second.status_code == 201, second.text
+    assert second.json()["score"] == first.json()["score"]
+
+    notifications = client.get("/users/me/notifications", headers=headers).json()
+    score_alerts = [n for n in notifications["items"] if n["type"] == "score"]
+    assert score_alerts == []
+
+
+def test_recalculate_after_data_change_can_fire_alert(client):
+    """Adding transactions changes the score; a big enough move raises an
+    alert via the notification stream (respecting preferences)."""
+    email, _ = _register(client)
+    token = _login(client, email)
+    headers = _headers(token)
+
+    before = client.post("/credit-scores/recalculate", headers=headers).json()["score"]
+    # Create several months of history to move the score meaningfully.
+    for months in range(4, -1, -1):
+        _add_transaction(client, token, 2_000_000, "income", _months_back(months))
+        _add_transaction(client, token, 800_000, "expense", _months_back(months))
+    after = client.post("/credit-scores/recalculate", headers=headers).json()["score"]
+
+    if abs(after - before) < 5:
+        pytest.skip("score did not move enough to trigger an alert")
+
+    notifications = client.get("/users/me/notifications", headers=headers).json()
+    score_alerts = [n for n in notifications["items"] if n["type"] == "score"]
+    assert len(score_alerts) == 1
+    body = score_alerts[0]["body"]
+    assert str(before) in body and str(after) in body

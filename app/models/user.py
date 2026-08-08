@@ -66,6 +66,9 @@ class User(Base):
     cards = relationship(
         "PaymentCard", back_populates="user", cascade="all, delete-orphan"
     )
+    budgets = relationship(
+        "Budget", back_populates="user", cascade="all, delete-orphan"
+    )
     preference = relationship(
         "UserPreference",
         back_populates="user",

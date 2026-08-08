@@ -14,10 +14,13 @@ from app.db.database import Base
 from app.models import (
     AIPrediction,
     AuditLog,
+    Budget,
     Category,
     CreditScore,
     Debt,
     Loan,
+    Notification,
+    PaymentCard,
     Recommendation,
     RefreshToken,
     SavingsGoal,
@@ -25,6 +28,7 @@ from app.models import (
     Transaction,
     UploadedFile,
     User,
+    UserPreference,
 )
 
 # this is the Alembic Config object, which provides

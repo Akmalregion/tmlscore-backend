@@ -205,6 +205,7 @@ async function afterLogin() {
     } catch (_) { /* offline yoki xato — lokal sozlama o'z kuchida qoladi */ }
     $('#view-auth').classList.add('hidden');
     $('#view-shell').classList.remove('hidden');
+    refreshNotifBadge();
     switchView('dashboard');
   } catch (err) {
     handleSessionExpired();
@@ -291,6 +292,8 @@ const I18N_TITLES = {
     score: 'Kredit ball',
     transactions: 'Tranzaksiyalar',
     cards: 'Mening kartalarim',
+    budgets: 'Byudjetlar',
+    loans: 'Kredit imkoniyati',
     debts: 'Qarzlar monitoringi',
     savings: 'Credit Builder & Jamg\'arma',
     sms: 'SMS Import',
@@ -304,6 +307,8 @@ const I18N_TITLES = {
     score: 'Кредитный балл',
     transactions: 'Транзакции',
     cards: 'Мои карты',
+    budgets: 'Бюджеты',
+    loans: 'Кредитная возможность',
     debts: 'Мониторинг долгов',
     savings: 'Credit Builder и Накопления',
     sms: 'SMS Импорт',
@@ -317,6 +322,8 @@ const I18N_TITLES = {
     score: 'Credit Score',
     transactions: 'Transactions',
     cards: 'My Cards',
+    budgets: 'Budgets',
+    loans: 'Loan Eligibility',
     debts: 'Debt Tracker',
     savings: 'Credit Builder & Savings',
     sms: 'SMS Import',
@@ -369,6 +376,8 @@ const VIEW_LOADERS = {
   score: loadScore,
   transactions: loadTransactions,
   cards: loadCards,
+  budgets: loadBudgets,
+  loans: loadLoans,
   debts: loadDebts,
   savings: loadSavings,
   sms: loadSMS,
@@ -1255,6 +1264,35 @@ function init() {
   $('#card-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCardModal(); });
   $('#card-settings-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCardSettings(); });
   $('#card-settings-close').addEventListener('click', closeCardSettings);
+
+  /* Budgets: create/edit modal + alerts (P1 #9) */
+  const btnAddBudget = $('#btn-add-budget');
+  if (btnAddBudget) btnAddBudget.addEventListener('click', () => openBudgetModal(null));
+  $('#budget-modal-close').addEventListener('click', closeBudgetModal);
+  $('#budget-modal-cancel').addEventListener('click', closeBudgetModal);
+  $('#budget-form').addEventListener('submit', submitBudget);
+  $('#budget-modal-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeBudgetModal(); });
+  const btnCheckBudgets = $('#btn-check-budgets');
+  if (btnCheckBudgets) btnCheckBudgets.addEventListener('click', checkBudgetAlerts);
+
+  /* Exports (P1 #3) */
+  const btnExportTx = $('#btn-export-tx');
+  if (btnExportTx) btnExportTx.addEventListener('click', () => downloadExport('/exports/transactions.csv', 'transactions.csv'));
+  const btnExportScoreCsv = $('#btn-export-score-csv');
+  if (btnExportScoreCsv) btnExportScoreCsv.addEventListener('click', () => downloadExport('/exports/score-history.csv', 'score-history.csv'));
+  const btnExportScoreReport = $('#btn-export-score-report');
+  if (btnExportScoreReport) btnExportScoreReport.addEventListener('click', () => downloadExport('/exports/report.html', 'credit-report.html'));
+
+  /* Notifications bell (P0 #4) */
+  $('#notif-bell').addEventListener('click', (e) => { e.stopPropagation(); toggleNotifPanel(); });
+  $('#notif-read-all').addEventListener('click', (e) => { e.stopPropagation(); markAllNotifsRead(); });
+  document.addEventListener('click', (e) => {
+    const panel = $('#notif-panel');
+    if (panel && !panel.classList.contains('hidden') && !$('#notif-wrap').contains(e.target)) {
+      panel.classList.add('hidden');
+    }
+  });
+
   $('#card-settings-cancel').addEventListener('click', closeCardSettings);
   $('#card-settings-form').addEventListener('submit', submitCardSettings);
   const btnCardsBack = $('#btn-cards-back');
@@ -1492,6 +1530,297 @@ async function contributeGoal(id) {
 }
 
 /* ---------- SMS IMPORT ---------- */
+/* ---------- budgets (P1 #9) ---------- */
+let BUDGET_CATEGORIES = [];
+
+const BUDGET_STATUS_LABELS = {
+  ok: 'Me\'yorda',
+  approaching: 'Yaqinlashmoqda',
+  exceeded: 'Limit oshdi',
+};
+
+function budgetBar(status, pct) {
+  const width = Math.min(Number(pct) || 0, 100);
+  const color = status === 'exceeded' ? 'var(--red)'
+    : status === 'approaching' ? 'var(--amber)' : 'var(--green)';
+  return `<div class="budget-bar"><div class="budget-bar-fill" style="width:${width}%;background:${color}"></div></div>`;
+}
+
+function budgetPill(status) {
+  const cls = status === 'ok' ? 'pill-ok' : status === 'approaching' ? 'pill-warn' : 'pill-bad';
+  return `<span class="pill ${cls}">${BUDGET_STATUS_LABELS[status] || status}</span>`;
+}
+
+async function loadBudgets() {
+  try {
+    const [summary, list] = await Promise.all([
+      API.get('/budgets/summary').catch(() => null),
+      API.get('/budgets'),
+    ]);
+    window.__budgetsList = (list && list.items) || [];
+    renderBudgetsSummary(summary);
+    renderBudgetsList(window.__budgetsList);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function renderBudgetsSummary(s) {
+  const box = $('#budgets-summary-box');
+  if (!box) return;
+  if (!s) { box.innerHTML = '<div class="empty-state">Byudjet ma\'lumoti yo\'q</div>'; return; }
+  box.innerHTML = `
+    <div class="mini-row"><span class="mr-t">Jami byudjetlar</span><span class="mr-a">${s.total_budgets}</span></div>
+    <div class="mini-row"><span class="mr-t">Faol byudjetlar</span><span class="mr-a">${s.active_budgets}</span></div>
+    <div class="mini-row"><span class="mr-t">Joriy oy sarflangan</span><span class="mr-a">${fmtMoney(s.total_spent)}</span></div>
+    <div class="mini-row"><span class="mr-t">Qolgan mablag\'</span><span class="mr-a" style="color:var(--green)">${s.total_remaining != null ? fmtMoney(s.total_remaining) : '—'}</span></div>
+    <div class="mini-row"><span class="mr-t">Limitga yaqin</span><span class="mr-a" style="color:var(--amber)">${s.approaching_count}</span></div>
+    <div class="mini-row"><span class="mr-t">Limit oshgan</span><span class="mr-a" style="color:var(--red)">${s.exceeded_count}</span></div>`;
+}
+
+function renderBudgetsList(items) {
+  const box = $('#budgets-list');
+  if (!box) return;
+  if (!items || !items.length) {
+    box.innerHTML = '<div class="empty-state">Byudjetlar yo\'q — «+ Yangi byudjet» tugmasini bosing.</div>';
+    return;
+  }
+  box.innerHTML = items.map((b) => `
+    <div class="budget-item">
+      <div class="budget-head">
+        <div>
+          <strong>${esc(b.name || 'Byudjet')}</strong>
+          ${b.category_name ? `<span class="muted"> · ${esc(b.category_name)}</span>` : ''}
+        </div>
+        ${budgetPill(b.status)}
+      </div>
+      ${budgetBar(b.status, b.utilisation_pct)}
+      <div class="budget-meta">
+        <span>${fmtMoney(b.spent)} / ${fmtMoney(b.monthly_limit)}</span>
+        <span>${Number(b.utilisation_pct).toFixed(0)}%</span>
+      </div>
+      <div class="budget-actions">
+        <button class="btn btn-ghost btn-sm" onclick="openBudgetModal(${b.id})">✏️ Tahrirlash</button>
+        <button class="btn btn-ghost btn-sm" onclick="deleteBudget(${b.id})">🗑️ O\'chirish</button>
+      </div>
+    </div>`).join('');
+}
+
+async function loadBudgetCategories() {
+  try {
+    const res = await API.get('/categories');
+    BUDGET_CATEGORIES = (res.items || []).filter((c) => c.category_type === 'expense');
+    const sel = $('#budget-category');
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="">Umumiy byudjet (barcha xarajatlar)</option>'
+      + BUDGET_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    sel.value = current;
+  } catch (err) { /* categories are optional in the form */ }
+}
+
+function openBudgetModal(budgetId) {
+  loadBudgetCategories().then(() => {
+    const existing = budgetId
+      ? (window.__budgetsList || []).find((b) => b.id === budgetId)
+      : null;
+    $('#budget-modal-title').textContent = existing
+      ? 'Tahrirlash: ' + (existing.name || existing.category_name || 'Byudjet')
+      : 'Yangi byudjet';
+    $('#budget-id').value = existing ? existing.id : '';
+    $('#budget-category').value = existing && existing.category_id ? String(existing.category_id) : '';
+    $('#budget-category').disabled = !!existing;
+    $('#budget-limit').value = existing ? Number(existing.monthly_limit) : '';
+    $('#budget-threshold').value = existing ? existing.alert_threshold_pct : 80;
+    $('#budget-name').value = existing && existing.name ? existing.name : '';
+    $('#budget-notes').value = existing && existing.notes ? existing.notes : '';
+    $('#budget-modal-backdrop').classList.remove('hidden');
+  });
+}
+
+function closeBudgetModal() {
+  $('#budget-modal-backdrop').classList.add('hidden');
+}
+
+async function submitBudget(e) {
+  e.preventDefault();
+  const id = $('#budget-id').value;
+  const payload = {
+    category_id: $('#budget-category').value ? Number($('#budget-category').value) : null,
+    monthly_limit: Number($('#budget-limit').value),
+    alert_threshold_pct: Number($('#budget-threshold').value || 80),
+    name: $('#budget-name').value.trim() || null,
+    notes: $('#budget-notes').value.trim() || null,
+  };
+  try {
+    if (id) {
+      await API.patch('/budgets/' + id, {
+        monthly_limit: payload.monthly_limit,
+        alert_threshold_pct: payload.alert_threshold_pct,
+        name: payload.name,
+        notes: payload.notes,
+      });
+      toast('Byudjet yangilandi', 'success');
+    } else {
+      await API.post('/budgets', payload);
+      toast('Byudjet yaratildi', 'success');
+    }
+    closeBudgetModal();
+    loadBudgets();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function deleteBudget(id) {
+  if (!confirm('Bu byudjetni o\'chirmoqchimisiz?')) return;
+  try {
+    await API.del('/budgets/' + id);
+    toast('Byudjet o\'chirildi', 'success');
+    loadBudgets();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function checkBudgetAlerts() {
+  try {
+    const res = await API.post('/budgets/check-alerts', {});
+    if (res.sent > 0) {
+      toast(`🔔 ${res.sent} ta ogohlantirish yuborildi`, 'info');
+      refreshNotifBadge();
+    } else {
+      toast('Yangi ogohlantirishlar yo\'q — hammasi me\'yorida ✅', 'success');
+    }
+    loadBudgets();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+
+/* ---------- loans / approval odds (P1 #5) ---------- */
+const LOAN_GRADE_LABELS = {
+  high: 'Yuqori ehtimollik',
+  medium: "O'rtacha ehtimollik",
+  low: 'Past ehtimollik',
+};
+
+function loanPill(grade) {
+  const cls = grade === 'high' ? 'pill-ok' : grade === 'medium' ? 'pill-warn' : 'pill-bad';
+  return `<span class="pill ${cls}">${LOAN_GRADE_LABELS[grade] || grade}</span>`;
+}
+
+async function loadLoans() {
+  try {
+    const r = await API.get('/loans/eligibility');
+    const box = $('#loans-gauge-box');
+    if (!box) return;
+    box.innerHTML = `
+      <div class="loan-gauge">
+        <div class="loan-prob">${r.probability}<small>%</small></div>
+        <div class="loan-grade">${loanPill(r.grade)}</div>
+        ${r.score != null ? `<div class="mini-row"><span class="mr-t">Kredit ball</span><span class="mr-a">${r.score}</span></div>` : ''}
+        <div class="mini-row"><span class="mr-t">Xavf darajasi</span><span class="mr-a">${esc(r.risk_level || '—')}</span></div>
+        <div class="mini-row"><span class="mr-t">Oylik daromad</span><span class="mr-a">${fmtMoney(r.monthly_income)}</span></div>
+        <div class="mini-row"><span class="mr-t">Oylik qarz to\'lovi</span><span class="mr-a">${fmtMoney(r.monthly_debt_payment)}</span></div>
+        ${r.label ? `<div class="mini-row"><span class="mr-t">Tavsiya</span><span class="mr-a" style="color:var(--green)">${esc(r.label)}</span></div>` : ''}
+      </div>`;
+    $('#loans-factors').innerHTML = (r.factors || []).map((f) => `
+      <div class="mini-row">
+        <div class="loan-factor-text">
+          <span class="mr-t">${esc(f.label)}</span>
+          <span class="mr-s">${esc(f.description)}</span>
+        </div>
+        <span class="pill ${f.status === 'good' ? 'pill-ok' : f.status === 'fair' ? 'pill-warn' : 'pill-bad'}">${esc(f.status)}</span>
+      </div>`).join('') || '<div class="empty-state">Faktorlar yo\'q</div>';
+    $('#loans-reasons').innerHTML = (r.reasons || []).map((x) => `<div class="mini-row">• ${esc(x)}</div>`).join('')
+      || '<div class="empty-state">Sabablar yo\'q</div>';
+    $('#loans-next').innerHTML = (r.next_steps || []).map((x) => `<div class="mini-row">→ ${esc(x)}</div>`).join('')
+      || '<div class="empty-state">Tavsiyalar yo\'q</div>';
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+/* ---------- notifications bell (P0 #4) ---------- */
+async function refreshNotifBadge() {
+  try {
+    const res = await API.get('/users/me/notifications/unread-count');
+    const count = res.unread_count || 0;
+    const badge = $('#notif-badge');
+    if (!badge) return;
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.classList.toggle('hidden', count === 0);
+  } catch (err) { /* silent */ }
+}
+
+async function loadNotifications() {
+  const list = $('#notif-list');
+  if (!list) return;
+  try {
+    const res = await API.get('/users/me/notifications?limit=15');
+    const items = res.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty-state">Bildirishnomalar yo\'q</div>';
+      return;
+    }
+    const icons = { score: '📊', budget: '💰', general: 'ℹ️', system: '⚙️' };
+    list.innerHTML = items.map((n) => `
+      <div class="notif-item ${n.is_read ? '' : 'unread'}" onclick="markNotifRead(${n.id})">
+        <div class="notif-icon">${icons[n.type] || '🔔'}</div>
+        <div class="notif-body">
+          <div class="notif-title">${esc(n.title)}</div>
+          <div class="notif-text">${esc(n.body)}</div>
+          <div class="notif-time">${n.created_at ? new Date(n.created_at).toLocaleString() : ''}</div>
+        </div>
+      </div>`).join('');
+  } catch (err) {
+    list.innerHTML = '<div class="empty-state">Bildirishnomalarni yuklab bo\'lmadi</div>';
+  }
+}
+
+async function markNotifRead(id) {
+  try { await API.patch(`/users/me/notifications/${id}/read`, {}); refreshNotifBadge(); loadNotifications(); } catch (err) { /* silent */ }
+}
+
+async function markAllNotifsRead() {
+  try { await API.patch('/users/me/notifications/read-all', {}); refreshNotifBadge(); loadNotifications(); } catch (err) { toast(err.message, 'error'); }
+}
+
+function toggleNotifPanel() {
+  const panel = $('#notif-panel');
+  if (!panel) return;
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  if (opening) {
+    loadNotifications();
+    markAllNotifsRead();
+  }
+}
+
+/* ---------- exports (P1 #3) ---------- */
+async function downloadExport(path, filename) {
+  try {
+    const res = await fetch(path, { headers: { Authorization: 'Bearer ' + TOKENS.access } });
+    if (!res.ok) throw new Error('Yuklab olishda xatolik (' + res.status + ')');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('Fayl yuklab olindi: ' + filename, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function loadSMS() {}
+
 async function loadSMS() {}
 
 async function previewSMS() {

@@ -173,6 +173,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
         <span>Mening kartalarim</span>
       </a>
+      <a href="#" class="nav-item" data-view="budgets">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+        <span>Byudjetlar</span>
+      </a>
+      <a href="#" class="nav-item" data-view="loans">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+        <span>Kredit imkoniyati</span>
+      </a>
       <a href="#" class="nav-item" data-view="debts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M12 12v4"/><path d="M10 14h4"/></svg>
         <span>Qarzlar</span>
@@ -233,6 +241,19 @@
         <div class="user-chip" id="user-chip">
           <span class="avatar" id="user-avatar">AK</span>
           <span class="user-name" id="user-name">Aziz Karimov</span>
+        </div>
+        <div class="notif-wrap" id="notif-wrap">
+          <button type="button" class="btn-icon" id="notif-bell" title="Bildirishnomalar" aria-label="Bildirishnomalar">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="notif-badge hidden" id="notif-badge">0</span>
+          </button>
+          <div class="notif-panel hidden" id="notif-panel">
+            <div class="notif-panel-head">
+              <strong>Bildirishnomalar</strong>
+              <button type="button" class="link-btn" id="notif-read-all">Hammasini o'qilgan qilish</button>
+            </div>
+            <div class="notif-list" id="notif-list"></div>
+          </div>
         </div>
         <button class="btn-icon" id="logout-btn" title="Chiqish">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
@@ -358,6 +379,11 @@
               <h3>Kredit ballingiz</h3>
               <p class="score-model" id="score-model-lg">—</p>
               <button class="btn btn-primary" id="btn-recalc-lg">Ballni yangilash</button>
+              <div class="score-export-row">
+                <button class="btn btn-outline btn-sm" id="btn-export-score-csv">⬇️ Tarix (CSV)</button>
+                <button class="btn btn-outline btn-sm" id="btn-export-score-report">🖨️ Hisobot (PDF)</button>
+              </div>
+              <p class="muted score-alert-note">🔔 Ballingiz sezilarli o'zgarsa, avtomatik bildirishnoma olasiz.</p>
             </div>
           </div>
           <div class="explanation hidden" id="score-explanation-lg"></div>
@@ -409,6 +435,9 @@
             <button class="btn btn-primary" id="btn-add-tx">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
               Yangi tranzaksiya
+            </button>
+            <button class="btn btn-outline" id="btn-export-tx" title="Tranzaksiyalarni CSV fayl sifatida yuklab olish">
+              ⬇️ CSV
             </button>
           </div>
         </div>
@@ -519,6 +548,56 @@
           <div class="card">
             <h3>📋 Qarzlar ro'yxati</h3>
             <div id="debts-list" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ BUDGETS (P1 #9) ============ -->
+      <section id="view-budgets" class="view hidden">
+        <div class="card toolbar-card">
+          <div class="toolbar">
+            <button class="btn btn-primary" id="btn-add-budget">+ Yangi byudjet</button>
+            <button class="btn btn-ghost" id="btn-check-budgets">🔔 Alertlarni tekshirish</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>📊 Byudjetlar umumiy holati</h3>
+            <div id="budgets-summary-box" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>📋 Byudjetlar ro'yxati</h3>
+            <div id="budgets-list" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ LOANS / APPROVAL ODDS (P1 #5) ============ -->
+      <section id="view-loans" class="view hidden">
+        <div class="card reco-hero">
+          <div class="reco-hero-text">
+            <h3>🏦 Kredit olish imkoniyati (Approval Odds)</h3>
+            <p>Ballingiz, daromadingiz va qarz yukingiz asosida kredit beruvchi sizni ma'qullashi ehtimolini hisoblaymiz.</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>📈 Ehtimollik</h3>
+            <div id="loans-gauge-box" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>🧩 Faktorlar</h3>
+            <div id="loans-factors" class="mini-list"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>💡 Nega shunday natija?</h3>
+            <div id="loans-reasons" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <h3>🚀 Keyingi qadamlar</h3>
+            <div id="loans-next" class="mini-list"></div>
           </div>
         </div>
       </section>
@@ -806,6 +885,47 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-ghost" id="goal-modal-cancel">Bekor qilish</button>
         <button type="submit" class="btn btn-primary" id="goal-submit">Saqlash</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ BUDGET MODAL ============ -->
+<div id="budget-modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="budget-modal-title">Yangi byudjet</h3>
+      <button type="button" class="btn-icon" id="budget-modal-close" aria-label="Yopish">✕</button>
+    </div>
+    <form id="budget-form" novalidate>
+      <input type="hidden" id="budget-id">
+      <div class="field">
+        <label>Kategoriya</label>
+        <select id="budget-category">
+          <option value="">Umumiy byudjet (barcha xarajatlar)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Oylik limit (so'm)</label>
+        <input type="number" id="budget-limit" name="monthly_limit" min="1" step="1000" placeholder="1000000" required>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Ogohlantirish chegarasi (%)</label>
+          <input type="number" id="budget-threshold" name="alert_threshold_pct" min="10" max="100" value="80" required>
+        </div>
+        <div class="field">
+          <label>Nomi (ixtiyoriy)</label>
+          <input type="text" id="budget-name" name="name" maxlength="120" placeholder="Misol: Oziq-ovqat">
+        </div>
+      </div>
+      <div class="field">
+        <label>Izoh (ixtiyoriy)</label>
+        <textarea id="budget-notes" name="notes" rows="2"></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="budget-modal-cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary" id="budget-submit">Saqlash</button>
       </div>
     </form>
   </div>

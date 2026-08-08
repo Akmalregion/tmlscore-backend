@@ -20,12 +20,18 @@ from app.repositories.credit_score_repository import CreditScoreRepository
 from app.repositories.savings_goal_repository import SavingsGoalRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.credit_score import CreditScoreRead
+from app.services.notification_service import create_notification
+from app.services.preference_service import get_or_create_preferences
 from app.services.transaction_service import summarize_transactions
 
 # Snapshot metadata.
 MODEL_VERSION = "rule-v1"
 MIN_SCORE = 300
 MAX_SCORE = 850
+
+# A recalculation must move at least this many points before an in-app alert
+# is sent — smaller changes are treated as noise and skipped.
+SCORE_ALERT_THRESHOLD = 5
 
 ZERO = Decimal("0")
 ONE_HUNDRED = Decimal("100")
@@ -608,10 +614,49 @@ def compute_metrics(db: Session, user: User) -> dict:
     }
 
 
+def score_change_alert(
+    previous_score: int,
+    new_score: int,
+    threshold: int = SCORE_ALERT_THRESHOLD,
+) -> tuple[str, str, str] | None:
+    """Return ``(type, title, body)`` when a recalc crosses the alert threshold.
+
+    No alert is produced for noise-level changes (``|delta| < threshold``), so
+    re-calculating with unchanged data stays quiet. The returned tuple is ready
+    for ``create_notification`` — this is the Credit Karma-style "monitoring +
+    alerts" behaviour for the 300-850 score.
+    """
+    delta = new_score - previous_score
+    if abs(delta) < threshold:
+        return None
+    if delta > 0:
+        return (
+            "score",
+            "Kredit ball oshdi 📈",
+            f"Ballingiz {previous_score} → {new_score} (+{delta}). "
+            "Yaxshi davom eting!",
+        )
+    return (
+        "score",
+        "Kredit ball pasaydi 📉",
+        f"Ballingiz {previous_score} → {new_score} ({delta}). "
+        "Sababini bilish uchun ball faktorlarini ko'ring.",
+    )
+
+
 def recalculate(db: Session, user: User) -> CreditScore:
-    """Compute a fresh score snapshot from the user's current data."""
+    """Compute a fresh score snapshot from the user's current data.
+
+    When the new score moves by at least ``SCORE_ALERT_THRESHOLD`` points an
+    in-app notification is created, so users always notice changes that matter
+    (respecting the user's ``score_change_alerts`` preference). The snapshot
+    itself is committed first so the history stays consistent even if the
+    notification write fails.
+    """
     metrics = compute_metrics(db, user)
     score, risk_level, points = evaluate(metrics)
+    repo = CreditScoreRepository(db)
+    previous = repo.latest_for_user(user.id)
     snapshot = CreditScore(
         user_id=user.id,
         score=score,
@@ -620,7 +665,21 @@ def recalculate(db: Session, user: User) -> CreditScore:
         model_version=MODEL_VERSION,
         score_date=date.today(),
     )
-    return CreditScoreRepository(db).create(snapshot)
+    created = repo.create(snapshot)
+
+    if previous is not None:
+        alert = score_change_alert(previous.score, created.score)
+        if alert is not None:
+            preferences = get_or_create_preferences(db, user.id)
+            if preferences.score_change_alerts:
+                create_notification(
+                    db,
+                    user_id=user.id,
+                    type=alert[0],
+                    title=alert[1],
+                    body=alert[2],
+                )
+    return created
 
 
 def get_latest(db: Session, user_id: int) -> CreditScore | None:
