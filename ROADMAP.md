@@ -20,15 +20,15 @@ Existing TMLScore (sog'lom, 280 test)
    ↓
 4. Financial Health + Financing Readiness   ✅ (2026-08-08)
    ↓
-5. Islamic Finance Foundation (Shariah compliance, Riba-free)   🔴 keyingi
+5. Islamic Finance Foundation (Shariah compliance, Riba-free)   ✅ (2026-08-09: backend + SPA UI)
    ↓
-6. Zakat kengaytmasi
+6. Zakat kengaytmasi   ✅ (2026-08-09 — Faza 5 ichida: payment records + annual summary)
    ↓
-7. Murabaha
+7. Murabaha   ✅ (2026-08-09 — illustrative quotes + draft shartnoma, Faza 5 ichida)
    ↓
-8. Ijara
+8. Ijara   ✅ (2026-08-09 — illustrative quotes + draft shartnoma, Faza 5 ichida)
    ↓
-9. AI Financial Copilot
+9. AI Financial Copilot   🔴 keyingi (avval governance workflow + closed beta)
    ↓
 10. Financing Marketplace
    ↓
@@ -45,7 +45,8 @@ etishmaydi:
 - ~~Loans CRUD~~ → **PATH A qarori** (Phase 1): conventional kredit CRUD
   rejalamaydi; Financing Readiness faqat ko'rsatkich, halal mahsulotlar Faza 5 da
 - Net worth / to'liq moliyaviy profil — **qo'shildi** (`GET /net-worth`, Phase 1)
-- Shariah-compliance (Murabaha/Ijara oldidan)
+- ~~Shariah-compliance (Murabaha/Ijara oldidan)~~ — **bajarildi** (Faza 5,
+  `app/services/shariah_rules.py` + `GET /api/islamic/shariah-status`)
 
 Shu sababli tartib quyida moslashtirildi.
 
@@ -128,14 +129,15 @@ polish, ML orphan-artifact cleanup — **islamic financing mahsulotlarisiz**:
 
 ## Faza 4 — Islamic Finance Foundation (4–6 hafta)
 
-Audit: faqat Zakat bor; `loans.interest_rate` riba modeli. Bu faza asosiy yo'nalish.
+Audit: faqat Zakat bor edi; `loans.interest_rate` riba modeli. **Faza 5 (2026-08-09) da
+backend + SPA UI bilan yakunlandi** — quyidagi bandlar o'sha ish doirasida bajarildi.
 
 | # | Band | Izoh |
 |---|---|---|
-| 4.1 | **Shariah-compliance konsepti**: maqbul/harom operatsiyalarni filtr, `is_halal` bayroq, riba ogohlantirish | transaksiya + kredit modeliga |
-| 4.2 | Shariah omilini score modeliga qo'shish (halal xulq-atvor bonus/penalty) | rule-v2 |
-| 4.3 | **Zakat kengaytmasi**: oylik/yllik hisobot, to'langanlikni belgilash, kambag'al ulushini hisoblash, QR/eksport | zakat_service asosida |
-| 4.4 | Halal/Riba-free yorliqlash UI (tranzaksiya, karta, kredit) | frontend |
+| 4.1 | **Shariah-compliance konsepti**: maqbul/harom operatsiyalarni filtr, `is_halal` bayroq, riba ogohlantirish | ✅ DONE (2026-08-09): `app/services/shariah_rules.py` (classify, riba, haram_spend, compliance_score) + `GET /api/islamic/shariah-status` (score, label, riba_exposure, haram stats); transaksiya/kredit bayroqlari cheklangan — katalog va qaror kartalarida `is_halal` |
+| 4.2 | Shariah omilini score modeliga qo'shish (halal xulq-atvor bonus/penalty) | 🔴 OPEN (rule-v2): financial profile'da `islamic_factors` readout bor, lekin score modeliga penalty/bonus qo'shilmadi |
+| 4.3 | **Zakat kengaytmasi**: oylik/yllik hisobot, to'langanlikni belgilash, kambag'al ulushini hisoblash, QR/eksport | ✅ DONE (2026-08-09): `ZakatPayment` modeli + `/api/zakat` (record/list/paid/annual_summary) + SPA UI (hisob + yillik jamlama + to'lash) |
+| 4.4 | Halal/Riba-free yorliqlash UI (tranzaksiya, karta, kredit) | ✅ DONE (2026-08-09): "Islomiy moliya" SPA view — halal katalog (draft/active), Murabaha/Ijara "Foizsiz (riba-free)" yorlig'i bilan; tranzaksiya/kartalarda individual yorliq yo'q |
 
 ## Faza 5 — Murabaha (4–6 hafta)
 
@@ -143,17 +145,40 @@ Shariah moliyalashtirish: "cost + markup, installments, no interest".
 
 | # | Band | Izoh |
 |---|---|---|
-| 5.1 | Murabaha modeli: `financing_contracts` (cost, markup_pct, installments, schedule, deferred_payment) | `loans` jadvalini kengaytirish yoki yangi jadval |
-| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | eligibility asosida |
-| 5.3 | Murabaha kalkulyator + UI | |
+| 5.1 | Murabaha modeli: `financing_contracts` (cost, markup_pct, installments, schedule, deferred_payment) | ✅ DONE (2026-08-09): yangi `financing_contracts` jadvali (product_type='murabaha', asset_value, markup_pct, installments, advance_payment, installment_amount) + migratsiya |
+| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | 🟡 PARTIAL: quote kalkulyatori (`POST /api/islamic/quotes`) + draft shartnoma (`POST /api/islamic/contracts`) bor; **approval simulyatsiyasi yo'q** (ataylab — bank tasdig'i emas) |
+| 5.3 | Murabaha kalkulyator + UI | ✅ DONE (2026-08-09): SPA'da "Ustama (profit)" — foiz emas; installment jadvali, disclaimers, draft saqlash |
 
 ## Faza 6 — Ijara (4–6 hafta)
 
 | # | Band | Izoh |
 |---|---|---|
-| 6.1 | Ijara modeli: rent-to-own (ijara + iqtina'), ownership transfer logic | |
-| 6.2 | Ijara API: lease terms, payment schedule, buyout | |
-| 6.3 | Musharakah / Mudarabah hisoblash modullari (profit-sharing) | |
+| 6.1 | Ijara modeli: rent-to-own (ijara + iqtina'), ownership transfer logic | ✅ DONE (2026-08-09): `financing_contracts` product_type='ijara' (asset_value, rental_monthly, lease_term_months, advance_payment); ownership transfer logic backendda minimal |
+| 6.2 | Ijara API: lease terms, payment schedule, buyout | 🟡 PARTIAL: ijara quote + draft shartnoma bor; **buyout (iqtina') yakuniy to'lovi yo'q** |
+| 6.3 | Musharakah / Mudarabah hisoblash modullari (profit-sharing) | 🔴 OPEN — hali yozilmagan |
+
+### Faza 5 (2026-08-09 — BAJARILDI)
+
+Islamic Finance Foundation — **backend + SPA UI** (illustrative/ta'limiy poydevor,
+moliyaviy mahsulot emas):
+
+- ✅ `app/services/shariah_rules.py` — classify / riba / haram_spend / compliance_score
+  (`tests/test_shariah_rules.py`).
+- ✅ Zakat payments modeli + `/api/zakat` (record / list / paid / annual_summary)
+  + `tests/test_islamic_service.py`.
+- ✅ `financing_contracts` modeli + Murabaha/Ijara quote kalkulyatorlari +
+  `POST /api/islamic/contracts` (draft).
+- ✅ `/api/islamic`: shariah-status, halal catalog, quotes, contracts;
+  `financial_report`'da islamic bo'lim.
+- ✅ SPA "Islomiy moliya" view: shariah status kartasi, zakat (hisob + yillik + to'lash),
+  halal katalog, Murabaha/Ijara kalkulyatorlari ("Ustama (profit)", installment
+  jadvali), shartnoma loyihalari ro'yxati; `fp-islamic` kartadan quick-link.
+- ✅ Disclaimers: har kalkulyatorda "ta'limiy / bank tasdig'i (approval) emas /
+  taklif (offer) emas / tasdiqlangan kredit emas".
+- ✅ Testlar: 420 → **425 passed** (+5 static frontend: view id'lari, nav, murabaha
+  "profit" yorlig'i, disclaimers, quick-link).
+- ⚠️ Cheklovlar: real marketplace, disbursement, escrow, bank approval YO'Q;
+  Musharakah/Mudarabah va Ijara buyout ochiq.
 
 
 ## Faza 7 — AI Financial Copilot (6–8 hafta)
@@ -206,6 +231,16 @@ Audit: LLM provayder yo'q; infrastructure tayyor (services, notifications, ML).
    Readiness faqat ko'rsatkich (1.1).
 3. ✅ **CSV import UI** — bajarildi (0.3) + **Net worth** qo'shildi (1.2).
 4. **Security Center** — yengil hardening bajarildi (1.3 partial); sessions UI
-   va Shariah-compliance + Murabaha keyingi (Faza 4–5).
+   va Shariah-compliance + Murabaha **Faza 5 da bajarildi** (2026-08-09).
 5. **README/hujjatlar** — har doim kod bilan sinxron tutish (0.2 bajarildi).
+6. ✅ **Islamic Finance Foundation (Faza 5)** — backend + SPA UI yakunlandi
+   (2026-08-09): shariah_rules, zakat payments, Murabaha/Ijara quotes + draft
+   shartnomalar, halal katalog; kalkulyatorlar **illustrative** — marketplace,
+   disbursement, escrow, bank approval keyinroq.
+7. **Keyingi qadam** — **governance workflow** (shartnoma tasdiqlash bosqichlari,
+   audit trail, `is_halal` yorliqlarni tranzaksiya/kartaga kengaytirish) va
+   **closed beta** (cheklangan foydalanuvchilar). To'liq Financing Marketplace
+   (Faza 8) hali **emas** — bank hamkorlik + approval integratsiyasi talab qiladi.
+8. **Ochiq texnik bandlar** — Musharakah/Mudarabah (6.3), Ijara buyout (6.2),
+   Shariah score omili rule-v2 (4.2), sukuk/purification.
 

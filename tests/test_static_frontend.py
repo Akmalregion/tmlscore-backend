@@ -150,3 +150,74 @@ def test_spa_score_quicklinks_exist():
     assert "data-goto" in js.text
     assert "switchView(b.dataset.goto)" in js.text
 
+
+
+def test_spa_has_islamic_finance_view():
+    # Phase 5: the Islamic Finance view wires the /islamic + /zakat APIs.
+    resp = client.get("/")
+    assert 'data-view="islamic"' in resp.text
+    assert 'id="view-islamic"' in resp.text
+    assert 'id="islamic-status"' in resp.text
+    assert 'id="islamic-zakat-calc"' in resp.text
+    assert 'id="islamic-zakat-annual"' in resp.text
+    assert 'id="islamic-zakat-form"' in resp.text
+    assert 'id="islamic-zakat-payments"' in resp.text
+    assert 'id="islamic-products"' in resp.text
+    assert 'id="murabaha-calculator"' in resp.text
+    assert 'id="murabaha-form"' in resp.text
+    assert 'id="murabaha-result"' in resp.text
+    assert 'id="murabaha-save-box"' in resp.text
+    assert 'id="ijara-calculator"' in resp.text
+    assert 'id="ijara-form"' in resp.text
+    assert 'id="ijara-result"' in resp.text
+    assert 'id="ijara-save-box"' in resp.text
+    assert 'id="islamic-contracts"' in resp.text
+
+
+def test_static_js_has_islamic_logic():
+    js = client.get("/static/js/app.js")
+    assert "async function loadIslamic" in js.text
+    assert "async function loadShariahStatus" in js.text
+    assert "async function loadIslamicZakat" in js.text
+    assert "async function loadIslamicZakatPayments" in js.text
+    assert "async function loadIslamicProducts" in js.text
+    assert "async function runMurabahaQuote" in js.text
+    assert "async function runIjaraQuote" in js.text
+    assert "async function saveMurabahaDraft" in js.text
+    assert "async function saveIjaraDraft" in js.text
+    assert "async function loadIslamicContracts" in js.text
+    assert "async function submitZakatPayment" in js.text
+    assert "islamic: loadIslamic" in js.text
+
+
+def test_spa_islamic_murabaha_labels_profit_not_interest():
+    # Phase 5: Murabaha markup is a disclosed "profit"/"ustama", never an
+    # "interest rate" ("foiz stavkasi"). Riba-free framing is expected.
+    resp = client.get("/")
+    start = resp.text.index('id="murabaha-calculator"')
+    end = resp.text.index('id="ijara-calculator"')
+    murabaha = resp.text[start:end]
+    assert "Ustama (profit)" in murabaha
+    assert "foiz stavkasi" not in murabaha
+    assert "interest rate" not in murabaha
+    assert "Foizsiz (riba-free)" in murabaha
+
+
+def test_spa_islamic_disclaimers_visible():
+    # Phase 5: every calculator is illustrative — no approval/offer framing.
+    resp = client.get("/")
+    start = resp.text.index('id="view-islamic"')
+    end = resp.text.index('id="view-recommendations"')
+    islamic = resp.text[start:end]
+    assert "ta'limiy" in islamic
+    assert "bank tasdig'i (approval) emas" in islamic
+    assert "tasdiqlangan kredit emas" in islamic
+    assert "taklif (offer) emas" in islamic
+    assert 'id="islamic-contracts"' in islamic
+
+
+def test_spa_islamic_quicklink_from_profile():
+    # Phase 2.2 card (fp-islamic) now links into the full Islamic view.
+    resp = client.get("/")
+    assert 'data-goto="islamic"' in resp.text
+

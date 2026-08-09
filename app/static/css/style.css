@@ -1223,3 +1223,20 @@ html[data-theme='light'] .fp-score-chip { background: rgba(255,255,255,0.85); }
 html[data-theme='light'] .ml-secondary-inner { background: rgba(139,92,246,0.08); }
 
 
+/* ============ Islamic Finance view (Phase 5) ============ */
+.islamic-score-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; }
+.islamic-score { display: flex; align-items: baseline; gap: 4px; background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.3); border-radius: 14px; padding: 10px 18px; }
+.islamic-score-num { font-size: 30px; font-weight: 800; color: var(--accent); line-height: 1; }
+.islamic-score-max { font-size: 13px; color: var(--muted-2); }
+.islamic-score-meta { display: grid; gap: 6px; min-width: 0; }
+.islamic-save-box { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(139,92,246,0.06); border: 1px dashed rgba(139,92,246,0.35); }
+.islamic-save-box h4 { margin-bottom: 4px; }
+.islamic-schedule { margin-top: 10px; }
+.islamic-schedule summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--accent-2); user-select: none; }
+.islamic-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+.islamic-table th, .islamic-table td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+.islamic-table th { color: var(--muted); font-weight: 700; }
+.islamic-table td:first-child, .islamic-table th:first-child { text-align: left; color: var(--muted); }
+.islamic-contract { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.02); }
+.islamic-contract + .islamic-contract { margin-top: 8px; }
+

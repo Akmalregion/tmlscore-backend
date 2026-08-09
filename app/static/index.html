@@ -213,6 +213,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
         <span>Zakot</span>
       </a>
+      <a href="#" class="nav-item" data-view="islamic">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M14 9.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/></svg>
+        <span>Islomiy moliya</span>
+      </a>
       <a href="#" class="nav-item" data-view="recommendations">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6 .9-4.3 4.2 1 6L12 17l-5.4 2.7 1-6L3.3 9.5l6-.9L12 3z"/></svg>
         <span>Tavsiyalar</span>
@@ -501,6 +505,7 @@
             <button class="btn btn-ghost btn-sm" data-goto="score">Kredit ball</button>
             <button class="btn btn-ghost btn-sm" data-goto="health">Moliyaviy salomatlik</button>
             <button class="btn btn-ghost btn-sm" data-goto="report">Moliyaviy hisobot</button>
+            <button class="btn btn-ghost btn-sm" data-goto="islamic">Islomiy moliya</button>
           </div>
         </div>
 
@@ -816,6 +821,157 @@
         </div>
         <div class="card">
           <div id="zakat-result-box" class="mini-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ ISLAMIC FINANCE (Phase 5) ============ -->
+      <section id="view-islamic" class="view hidden">
+        <div class="card reco-hero">
+          <div class="reco-hero-text">
+            <h3>🕌 Islomiy moliya — Islamic Finance</h3>
+            <p>Shariah-huquqiy (halol) moliyalashtirish asoslari: compliance indikatori, Zakot hisobi, halol mahsulotlar katalogi hamda Murabaha / Ijara kalkulyatorlari. Barcha hisoblar <b>ta'limiy xarakterda</b> — bank tasdig'i (approval) emas, haqiqiy pul oqimi yo'q.</p>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btn-islamic-refresh" title="Barcha bo'limlarni yangilash">🔄 Yangilash</button>
+        </div>
+
+        <div class="card">
+          <h3>📊 Shariah status <span class="pill">axborot uchun</span></h3>
+          <p class="ai-desc">0–100 compliance indikatori foydalanuvchining o'z ma'lumotlaridan shaffof qoidalar bilan hisoblanadi — diniy hukm (fatvo) emas. Riba (foiz) ta'siri, haram-flag xarajatlar va Zakot holati aks etadi.</p>
+          <div id="islamic-status">
+            <div class="ai-placeholder">Shariah status yuklanmoqda...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🤲 Zakot — hisob, yillik xulosa va to'lovlar</h3>
+          <div class="grid-2">
+            <div>
+              <h4>Joriy hisob</h4>
+              <div id="islamic-zakat-calc" class="mini-list"><div class="ai-placeholder">Yuklanmoqda...</div></div>
+            </div>
+            <div>
+              <h4>Yillik xulosa (joriy yil)</h4>
+              <div id="islamic-zakat-annual" class="mini-list"><div class="ai-placeholder">Yuklanmoqda...</div></div>
+            </div>
+          </div>
+          <h4 class="mt">To'lovni belgilash (davr yili uchun)</h4>
+          <form id="islamic-zakat-form" class="form-grid">
+            <div class="field">
+              <label for="islamic-zakat-amount">Summa (so'm)</label>
+              <input id="islamic-zakat-amount" type="number" min="1" step="any" required placeholder="masalan: 250000">
+            </div>
+            <div class="field">
+              <label for="islamic-zakat-year">Davr yili</label>
+              <input id="islamic-zakat-year" type="number" min="2000" max="2100" required>
+            </div>
+            <div class="field">
+              <label for="islamic-zakat-notes">Izoh (ixtiyoriy)</label>
+              <input id="islamic-zakat-notes" type="text" maxlength="500">
+            </div>
+            <div class="field" style="display:flex;align-items:flex-end">
+              <button class="btn btn-primary" type="submit" id="btn-islamic-zakat-save">To'langan deb belgilash</button>
+            </div>
+          </form>
+          <div class="mt">
+            <h4>To'lovlar tarixi</h4>
+            <div id="islamic-zakat-payments" class="mini-list"><div class="ai-placeholder">Yuklanmoqda...</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🏷 Halol mahsulotlar katalogi</h3>
+          <p class="ai-desc">Platforma bo'yicha ta'limiy halol moliyalashtirish yo'nalishlari — bu taklif (offer) emas.</p>
+          <div id="islamic-products" class="mini-list"><div class="ai-placeholder">Yuklanmoqda...</div></div>
+        </div>
+
+        <div class="card" id="murabaha-calculator">
+          <h3>🧮 Murabaha kalkulyatori</h3>
+          <p class="ai-desc">Foizsiz (riba-free) savdo: ma'lum tannarx + <b>ochiq ustama (profit)</b>, kelishilgan miqdorda teng bo'lib to'lash. Bu <b>tasdiqlangan kredit emas</b> — faqat ta'limiy hisob (illustrative quote).</p>
+          <form id="murabaha-form" class="form-grid">
+            <div class="field">
+              <label for="murabaha-asset">Aktiv qiymati / tannarx (so'm)</label>
+              <input id="murabaha-asset" type="number" min="1" step="any" required placeholder="masalan: 10000000">
+            </div>
+            <div class="field">
+              <label for="murabaha-markup">Ustama (profit) %</label>
+              <input id="murabaha-markup" type="number" min="0" max="100" step="any" value="10">
+            </div>
+            <div class="field">
+              <label for="murabaha-term">Bo'lib to'lash (oy)</label>
+              <input id="murabaha-term" type="number" min="2" max="120" step="1" value="12">
+            </div>
+            <div class="field" style="display:flex;align-items:flex-end">
+              <button class="btn btn-primary" type="submit">Hisoblash</button>
+            </div>
+          </form>
+          <div id="murabaha-result"></div>
+          <div id="murabaha-save-box" class="islamic-save-box hidden">
+            <h4 class="mt">Shartnoma loyihasini saqlash (draft)</h4>
+            <p class="ai-desc">Faqat reja/ta'lim yozuvi — haqiqiy pul oqimi, escrow yoki bank tasdig'i yo'q.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="murabaha-save-name">Aktiv nomi</label>
+                <input id="murabaha-save-name" type="text" maxlength="200" required placeholder="masalan: Noutbuk">
+              </div>
+              <div class="field">
+                <label for="murabaha-save-advance">Boshlang'ich to'lov (so'm)</label>
+                <input id="murabaha-save-advance" type="number" min="0" step="any" value="0">
+              </div>
+              <div class="field" style="display:flex;align-items:flex-end">
+                <button class="btn btn-outline btn-sm" id="btn-murabaha-save" type="button">Loyiha sifatida saqlash</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="ijara-calculator">
+          <h3>🧮 Ijara kalkulyatori</h3>
+          <p class="ai-desc">Lizing (lease-to-own): aktivdan foydalanish uchun muntazam ijara to'lovi + muddat oxirida mulk huquqining o'tishi. Bu <b>tasdiqlangan kredit emas</b> — faqat ta'limiy hisob (illustrative quote).</p>
+          <form id="ijara-form" class="form-grid">
+            <div class="field">
+              <label for="ijara-asset">Aktiv qiymati (so'm)</label>
+              <input id="ijara-asset" type="number" min="1" step="any" required placeholder="masalan: 10000000">
+            </div>
+            <div class="field">
+              <label for="ijara-term">Ijara muddati (oy)</label>
+              <input id="ijara-term" type="number" min="1" max="120" step="1" value="12">
+            </div>
+            <div class="field">
+              <label for="ijara-rental">Oylik ijara (so'm)</label>
+              <input id="ijara-rental" type="number" min="1" step="any" required placeholder="masalan: 900000">
+            </div>
+            <div class="field">
+              <label for="ijara-ownership-pct">Mulk o'tkazish to'lovi (%)</label>
+              <input id="ijara-ownership-pct" type="number" min="0" max="10" step="any" value="1">
+            </div>
+            <div class="field" style="display:flex;align-items:flex-end">
+              <button class="btn btn-primary" type="submit">Hisoblash</button>
+            </div>
+          </form>
+          <div id="ijara-result"></div>
+          <div id="ijara-save-box" class="islamic-save-box hidden">
+            <h4 class="mt">Shartnoma loyihasini saqlash (draft)</h4>
+            <p class="ai-desc">Faqat reja/ta'lim yozuvi — haqiqiy pul oqimi, escrow yoki bank tasdig'i yo'q.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="ijara-save-name">Aktiv nomi</label>
+                <input id="ijara-save-name" type="text" maxlength="200" required placeholder="masalan: Avtomobil">
+              </div>
+              <div class="field">
+                <label for="ijara-save-advance">Boshlang'ich to'lov (so'm)</label>
+                <input id="ijara-save-advance" type="number" min="0" step="any" value="0">
+              </div>
+              <div class="field" style="display:flex;align-items:flex-end">
+                <button class="btn btn-outline btn-sm" id="btn-ijara-save" type="button">Loyiha sifatida saqlash</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📄 Moliyalashtirish shartnomalari <span class="pill">loyiha</span></h3>
+          <p class="ai-desc">Kalkulyatordan saqlangan draft yozuvlar — rejalashtirish uchun. Hech qanday "bank tomonidan tasdiqlangan" holat ko'rsatilmaydi.</p>
+          <div id="islamic-contracts" class="mini-list"><div class="ai-placeholder">Yuklanmoqda...</div></div>
         </div>
       </section>
 

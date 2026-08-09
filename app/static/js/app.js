@@ -305,6 +305,7 @@ const I18N_TITLES = {
     savings: 'Credit Builder & Jamg\'arma',
     sms: 'SMS Import',
     zakat: 'Zakot hisobi',
+    islamic: 'Islomiy moliya',
     recommendations: 'Tavsiyalar',
     ml: 'AI tahlil',
     security: 'Xavfsizlik',
@@ -325,6 +326,7 @@ const I18N_TITLES = {
     savings: 'Credit Builder и Накопления',
     sms: 'SMS Импорт',
     zakat: 'Расчет Заката',
+    islamic: 'Исламские финансы',
     recommendations: 'Рекомендации',
     ml: 'AI Аналитика',
     security: 'Безопасность',
@@ -345,6 +347,7 @@ const I18N_TITLES = {
     savings: 'Credit Builder & Savings',
     sms: 'SMS Import',
     zakat: 'Zakat Calculator',
+    islamic: 'Islamic Finance',
     recommendations: 'Recommendations',
     ml: 'AI Analytics',
     security: 'Security',
@@ -404,6 +407,7 @@ const VIEW_LOADERS = {
   savings: loadSavings,
   sms: loadSMS,
   zakat: loadZakat,
+  islamic: loadIslamic,
   recommendations: loadRecommendations,
   ml: loadML,
   security: loadSecurity,
@@ -2202,6 +2206,20 @@ function init() {
   const btnCalcZakat = $('#btn-calc-zakat');
   if (btnCalcZakat) btnCalcZakat.addEventListener('click', loadZakat);
 
+  /* Islamic Finance (Phase 5) */
+  const btnIslamicRefresh = $('#btn-islamic-refresh');
+  if (btnIslamicRefresh) btnIslamicRefresh.addEventListener('click', loadIslamic);
+  const murabahaForm = $('#murabaha-form');
+  if (murabahaForm) murabahaForm.addEventListener('submit', runMurabahaQuote);
+  const ijaraForm = $('#ijara-form');
+  if (ijaraForm) ijaraForm.addEventListener('submit', runIjaraQuote);
+  const btnMurabahaSave = $('#btn-murabaha-save');
+  if (btnMurabahaSave) btnMurabahaSave.addEventListener('click', saveMurabahaDraft);
+  const btnIjaraSave = $('#btn-ijara-save');
+  if (btnIjaraSave) btnIjaraSave.addEventListener('click', saveIjaraDraft);
+  const islamicZakatForm = $('#islamic-zakat-form');
+  if (islamicZakatForm) islamicZakatForm.addEventListener('submit', submitZakatPayment);
+
   /* Debts: create modal + filters */
   const btnAddDebt = $('#btn-add-debt');
   if (btnAddDebt) btnAddDebt.addEventListener('click', openDebtModal);
@@ -2905,6 +2923,330 @@ async function loadZakat() {
     `;
   } catch (err) {
     toast(err.message, 'error');
+  }
+}
+
+/* ---------- ISLAMIC FINANCE (Phase 5 — UI for /islamic + /zakat) ---------- */
+const ISLAMIC_STATE = { murabaha: null, ijara: null };
+
+function islamicLang() { return CURRENT_LANG || 'uz'; }
+
+async function loadIslamic() {
+  await Promise.allSettled([
+    loadShariahStatus(),
+    loadIslamicZakat(),
+    loadIslamicProducts(),
+    loadIslamicContracts(),
+  ]);
+}
+
+async function loadShariahStatus() {
+  const box = $('#islamic-status');
+  if (!box) return;
+  try {
+    const s = await API.get('/islamic/shariah-status?lang=' + encodeURIComponent(islamicLang()));
+    const scoreClass = s.compliance_score >= 80 ? 'pill-ok' : (s.compliance_score >= 50 ? 'pill-warn' : 'pill-bad');
+    box.innerHTML = `
+      <div class="islamic-score-row">
+        <div class="islamic-score">
+          <span class="islamic-score-num">${s.compliance_score}</span>
+          <span class="islamic-score-max">/ 100</span>
+        </div>
+        <div class="islamic-score-meta">
+          <div><span class="pill ${scoreClass}">${esc(s.compliance_label)}</span></div>
+          <div class="mr-s">Ta'limiy indikator — diniy hukm (fatvo) emas</div>
+        </div>
+      </div>
+      <div class="mini-list">
+        <div class="mini-row">
+          <span>Riba (foiz) ta'siri:</span>
+          <b>${s.riba_exposure ? '<span class="pill pill-bad">Mavjud</span>' : '<span class="pill pill-ok">Yo\'q</span>'} · ${esc(s.riba_note)}</b>
+        </div>
+        <div class="mini-row"><span>Haram-flag xarajatlar:</span><b>${s.haram_spend_count} ta · ${fmtMoney(s.haram_spend_total)}</b></div>
+        <div class="mini-row"><span>Halal ulush (xarajatlar):</span><b>${s.halal_ratio != null ? fmtPct(s.halal_ratio) : '—'}</b></div>
+        <div class="mini-row"><span>Zakot — to'langan / qolgan:</span><b>${fmtMoney(s.zakat_paid)} / ${fmtMoney(s.zakat_remaining)}</b></div>
+        <div class="mini-row"><span>Izoh:</span><b style="font-weight:500;color:var(--muted)">${esc(s.note)}</b></div>
+      </div>`;
+  } catch (err) {
+    box.innerHTML = '<div class="empty-state">Shariah status yuklanmadi: ' + esc(err.message) + '</div>';
+  }
+}
+
+async function loadIslamicZakat() {
+  const calcEl = $('#islamic-zakat-calc');
+  const annualEl = $('#islamic-zakat-annual');
+  const year = new Date().getFullYear();
+  const yearInput = $('#islamic-zakat-year');
+  if (yearInput && !yearInput.value) yearInput.value = year;
+  if (calcEl) {
+    try {
+      const z = await API.get('/zakat/calculate');
+      calcEl.innerHTML = `
+        <div class="mini-row"><span>Jami aktivlar:</span><b>${fmtMoney(z.total_assets)}</b></div>
+        <div class="mini-row"><span>Jami qarzlar:</span><b style="color:var(--red)">${fmtMoney(z.total_debts)}</b></div>
+        <div class="mini-row"><span>Sof aktivlar:</span><b style="color:var(--accent)">${fmtMoney(z.net_assets)}</b></div>
+        <div class="mini-row"><span>Nisob miqdori (85g oltin):</span><b>${fmtMoney(z.nisab_amount)}</b></div>
+        <div class="mini-row"><span>Nisobga yetdimi:</span><b>${z.nisab_met ? '<span class="pill pill-ok">Ha</span>' : '<span class="pill">Yo\'q</span>'}</b></div>
+        <div class="mini-row" style="background:rgba(52,211,153,0.12)"><span>To'lanadigan Zakot (2.5%):</span><b style="font-size:16px;color:var(--green)">${fmtMoney(z.zakat_amount)}</b></div>`;
+    } catch (err) {
+      calcEl.innerHTML = '<div class="empty-state">Zakot hisobi yuklanmadi.</div>';
+    }
+  }
+  if (annualEl) {
+    try {
+      const a = await API.get('/zakat/annual?period_year=' + year);
+      annualEl.innerHTML = `
+        <div class="mini-row"><span>Davr yili:</span><b>${a.period_year}</b></div>
+        <div class="mini-row"><span>To'lanadigan (due):</span><b>${fmtMoney(a.zakat_due)}</b></div>
+        <div class="mini-row"><span>To'langan:</span><b style="color:var(--green)">${fmtMoney(a.zakat_paid)}</b></div>
+        <div class="mini-row"><span>Qolgan:</span><b style="color:var(--amber)">${fmtMoney(a.zakat_remaining)}</b></div>
+        <div class="mini-row"><span>Kambag'al (asnaf) ulushi:</span><b>${fmtMoney(a.poor_share)}</b></div>
+        <div class="mini-row"><span>Nisob:</span><b>${a.nisab_met ? '<span class="pill pill-ok">Yetdi</span>' : '<span class="pill">Yetmagan</span>'}</b></div>`;
+    } catch (err) {
+      annualEl.innerHTML = '<div class="empty-state">Yillik xulosa yuklanmadi.</div>';
+    }
+  }
+  await loadIslamicZakatPayments();
+}
+
+async function loadIslamicZakatPayments() {
+  const box = $('#islamic-zakat-payments');
+  if (!box) return;
+  try {
+    const r = await API.get('/zakat/records');
+    if (!r.items.length) {
+      box.innerHTML = '<div class="empty-state">To\'lovlar tarixi bo\'sh.</div>';
+      return;
+    }
+    box.innerHTML = r.items.map((p) => `
+      <div class="mini-row">
+        <span>${p.period_year} · ${fmtDate(p.paid_at)}${p.notes ? ' — ' + esc(p.notes) : ''}</span>
+        <b style="color:var(--green)">${fmtMoney(p.amount)}</b>
+      </div>`).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="empty-state">To\'lovlar tarixi yuklanmadi.</div>';
+  }
+}
+
+async function submitZakatPayment(e) {
+  e.preventDefault();
+  const amount = $('#islamic-zakat-amount').value;
+  const year = $('#islamic-zakat-year').value;
+  const notes = $('#islamic-zakat-notes').value.trim() || null;
+  if (!amount || Number(amount) <= 0) { toast('Summani kiriting', 'error'); return; }
+  const btn = $('#btn-islamic-zakat-save');
+  if (btn) btn.disabled = true;
+  try {
+    await API.post('/zakat/records', { amount, period_year: Number(year), notes });
+    toast('Zakot to\'lovi belgilandi ✅', 'success');
+    $('#islamic-zakat-form').reset();
+    await loadIslamicZakat();
+    await loadShariahStatus();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadIslamicProducts() {
+  const box = $('#islamic-products');
+  if (!box) return;
+  try {
+    const items = await API.get('/islamic/products?lang=' + encodeURIComponent(islamicLang()));
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-state">Katalog bo\'sh.</div>';
+      return;
+    }
+    box.innerHTML = items.map((p) => `
+      <div class="mini-row">
+        <span>
+          <b>${esc(p.name)}</b>
+          ${p.available ? '<span class="pill pill-ok">faol</span>' : '<span class="pill pill-warn">loyiha</span>'}
+          <span class="mr-s"> · ${esc(p.shariah_basis)}</span>
+        </span>
+      </div>
+      <div class="mini-row" style="padding-left:12px"><span class="mr-s">${esc(p.description)}</span></div>`).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="empty-state">Katalog yuklanmadi.</div>';
+  }
+}
+
+async function runMurabahaQuote(e) {
+  e.preventDefault();
+  const result = $('#murabaha-result');
+  if (!result) return;
+  const asset = $('#murabaha-asset').value;
+  if (!asset || Number(asset) <= 0) { toast('Aktiv qiymatini kiriting', 'error'); return; }
+  const markup = $('#murabaha-markup').value || 0;
+  const term = $('#murabaha-term').value || 12;
+  result.innerHTML = '<div class="ai-placeholder">Hisoblanmoqda...</div>';
+  try {
+    const q = await API.get('/islamic/murabaha/calculator?asset_value=' + encodeURIComponent(asset)
+      + '&markup_pct=' + encodeURIComponent(markup)
+      + '&installments=' + encodeURIComponent(term));
+    ISLAMIC_STATE.murabaha = q;
+    result.innerHTML = renderMurabahaQuote(q);
+    const saveBox = $('#murabaha-save-box');
+    if (saveBox) saveBox.classList.remove('hidden');
+  } catch (err) {
+    result.innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>';
+  }
+}
+
+function renderMurabahaQuote(q) {
+  const rows = (q.schedule || []).map((r) => `
+    <tr><td>${r.month}</td><td>${fmtMoney(r.installment)}</td><td>${fmtMoney(r.balance)}</td></tr>`).join('');
+  return `
+    <div class="mini-list">
+      <div class="mini-row"><span>Aktiv tannarxi (cost):</span><b>${fmtMoney(q.asset_value)}</b></div>
+      <div class="mini-row"><span>Ochiq ustama (profit):</span><b>${fmtMoney(q.markup_amount)} <span class="mr-s">(${q.markup_pct}%)</span></b></div>
+      <div class="mini-row"><span>Jami to'lov:</span><b style="color:var(--accent)">${fmtMoney(q.total_amount)}</b></div>
+      <div class="mini-row" style="background:rgba(99,102,241,0.12)"><span>Oylik to'lov (${q.installments} oy):</span><b style="font-size:16px;color:var(--accent)">${fmtMoney(q.installment_amount)}</b></div>
+    </div>
+    <p class="ai-desc mt">${esc(q.disclaimer)}</p>
+    <details class="islamic-schedule">
+      <summary>To'lov jadvalini ko'rish</summary>
+      <table class="islamic-table">
+        <thead><tr><th>Oy</th><th>To'lov</th><th>Qoldiq</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </details>`;
+}
+
+async function runIjaraQuote(e) {
+  e.preventDefault();
+  const result = $('#ijara-result');
+  if (!result) return;
+  const asset = $('#ijara-asset').value;
+  const rental = $('#ijara-rental').value;
+  if (!asset || Number(asset) <= 0) { toast('Aktiv qiymatini kiriting', 'error'); return; }
+  if (!rental || Number(rental) <= 0) { toast('Oylik ijara summasini kiriting', 'error'); return; }
+  const term = $('#ijara-term').value || 12;
+  const feePct = Number($('#ijara-ownership-pct').value || 0) / 100; // API: 0-1 (1% = 0.01)
+  result.innerHTML = '<div class="ai-placeholder">Hisoblanmoqda...</div>';
+  try {
+    const q = await API.get('/islamic/ijara/calculator?asset_value=' + encodeURIComponent(asset)
+      + '&lease_term_months=' + encodeURIComponent(term)
+      + '&rental_monthly=' + encodeURIComponent(rental)
+      + '&ownership_fee_pct=' + encodeURIComponent(feePct));
+    ISLAMIC_STATE.ijara = q;
+    result.innerHTML = renderIjaraQuote(q);
+    const saveBox = $('#ijara-save-box');
+    if (saveBox) saveBox.classList.remove('hidden');
+  } catch (err) {
+    result.innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>';
+  }
+}
+
+function renderIjaraQuote(q) {
+  const rows = (q.schedule || []).map((r) => `
+    <tr><td>${r.month}</td><td>${fmtMoney(r.rental)}</td><td>${fmtMoney(r.ownership_fee)}</td><td>${fmtMoney(r.total_period)}</td></tr>`).join('');
+  return `
+    <div class="mini-list">
+      <div class="mini-row"><span>Aktiv qiymati:</span><b>${fmtMoney(q.asset_value)}</b></div>
+      <div class="mini-row"><span>Ijara muddati:</span><b>${q.lease_term_months} oy</b></div>
+      <div class="mini-row"><span>Oylik ijara:</span><b>${fmtMoney(q.rental_monthly)}</b></div>
+      <div class="mini-row"><span>Mulk o'tkazish to'lovi:</span><b>${fmtMoney(q.ownership_fee)}</b></div>
+      <div class="mini-row" style="background:rgba(34,211,238,0.12)"><span>Jami to'lov:</span><b style="font-size:16px;color:var(--accent-2)">${fmtMoney(q.total_amount)}</b></div>
+    </div>
+    <p class="ai-desc mt">${esc(q.disclaimer)}</p>
+    <details class="islamic-schedule">
+      <summary>Ijara jadvalini ko'rish</summary>
+      <table class="islamic-table">
+        <thead><tr><th>Oy</th><th>Ijara</th><th>Mulk to'lovi</th><th>Davr jami</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </details>`;
+}
+
+async function saveMurabahaDraft() {
+  const q = ISLAMIC_STATE.murabaha;
+  if (!q) { toast('Avval Murabaha hisobini bajaring', 'error'); return; }
+  const name = $('#murabaha-save-name').value.trim();
+  if (!name) { toast('Aktiv nomini kiriting', 'error'); return; }
+  const advance = $('#murabaha-save-advance').value || 0;
+  const btn = $('#btn-murabaha-save');
+  if (btn) btn.disabled = true;
+  try {
+    await API.post('/islamic/contracts', {
+      product_type: 'murabaha',
+      asset_name: name,
+      asset_value: q.asset_value,
+      markup_pct: q.markup_pct,
+      installments: q.installments,
+      advance_payment: advance,
+    });
+    toast('Murabaha loyihasi saqlandi ✅', 'success');
+    $('#murabaha-save-name').value = '';
+    $('#murabaha-save-advance').value = '0';
+    const saveBox = $('#murabaha-save-box');
+    if (saveBox) saveBox.classList.add('hidden');
+    await loadIslamicContracts();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveIjaraDraft() {
+  const q = ISLAMIC_STATE.ijara;
+  if (!q) { toast('Avval Ijara hisobini bajaring', 'error'); return; }
+  const name = $('#ijara-save-name').value.trim();
+  if (!name) { toast('Aktiv nomini kiriting', 'error'); return; }
+  const advance = $('#ijara-save-advance').value || 0;
+  const btn = $('#btn-ijara-save');
+  if (btn) btn.disabled = true;
+  try {
+    await API.post('/islamic/contracts', {
+      product_type: 'ijara',
+      asset_name: name,
+      asset_value: q.asset_value,
+      rental_monthly: q.rental_monthly,
+      lease_term_months: q.lease_term_months,
+      advance_payment: advance,
+    });
+    toast('Ijara loyihasi saqlandi ✅', 'success');
+    $('#ijara-save-name').value = '';
+    $('#ijara-save-advance').value = '0';
+    const saveBox = $('#ijara-save-box');
+    if (saveBox) saveBox.classList.add('hidden');
+    await loadIslamicContracts();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadIslamicContracts() {
+  const box = $('#islamic-contracts');
+  if (!box) return;
+  try {
+    const r = await API.get('/islamic/contracts');
+    if (!r.items.length) {
+      box.innerHTML = '<div class="empty-state">Hozircha shartnoma loyihasi yo\'q. Kalkulyatorda hisoblab, «Loyiha sifatida saqlash» tugmasini bosing.</div>';
+      return;
+    }
+    box.innerHTML = r.items.map((c) => {
+      const isMura = c.product_type === 'murabaha';
+      const meta = isMura
+        ? c.installments + ' oy · oyiga ' + fmtMoney(c.installment_amount)
+        : c.lease_term_months + ' oy · ijara ' + fmtMoney(c.rental_monthly);
+      return `
+        <div class="islamic-contract">
+          <div class="mini-row">
+            <span>#${c.id} · <b>${esc(c.asset_name)}</b> <span class="pill">${esc(c.status)}</span></span>
+            <b>${fmtMoney(c.total_amount != null ? c.total_amount : c.asset_value)}</b>
+          </div>
+          <div class="mini-row" style="padding-left:12px">
+            <span class="mr-s">${isMura ? 'Murabaha' : 'Ijara'} · ${meta} · qoldiq ${fmtMoney(c.remaining_balance)}</span>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="empty-state">Shartnomalar yuklanmadi.</div>';
   }
 }
 

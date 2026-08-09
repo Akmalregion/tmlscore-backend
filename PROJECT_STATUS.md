@@ -4,6 +4,7 @@
 > Faza 1 (STABILITY + LOANS DECISION + DOCS + CSV UI) yakuni bilan yangilangan.
 > Faza 3 (Deep Explainability + Financial Health + Beta Polish) yakuni bilan yangilangan.
 > Faza 2.1 (Financial Profile aggregate) va Faza 2.2 (Score UX + Profile UI) yakuni bilan yangilangan. Sana: 2026-08-09.
+> Faza 5 (Islamic Finance Foundation — backend + SPA UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -17,16 +18,18 @@ pipeline (LightGBM/XGBoost/CatBoost/sklearn/scorecard), tranzaksiya moduli,
 CSV/SMS import, dashboard, kartalar, byudjetlar, qarzlar, jamg'arma maqsadlari,
 Approval Odds, eksport va Zakat kalkulyatori mavjud.
 
-**Yakuniy holat: HEALTHY.** Test soni Faza 2.2 yakunida aniq raqam bilan
+**Yakuniy holat: HEALTHY.** Test soni Faza 5 yakunida aniq raqam bilan
 yangilangan (pastdagi bo'limga qarang), DB migratsiyalar
 head holatda, Redis va PostgreSQL ishlayapti, jonli DB'da real ma'lumotlar bor
 (4182 foydalanuvchi, 7857 tranzaksiya).
 
 Asosiy kamchiliklar: (1) ba'zi backend modullarning (audit-log) frontendda UI
 si yo'q, (2) `loans` jadvali uchun CRUD API yo'q — faqat eligibility
-hisob-kitobi (PATH A qarori — ataylab), (3) Shariah/halal moliyalashtirish
-(Murabaha, Ijara, ...) to'liq yo'q — faqat Zakat va profilning islomiy
-axborot kartasi bor (Faza 4 rejada), (4) README eskirgan.
+hisob-kitobi (PATH A qarori — ataylab), (3) Islamic Finance Foundation
+po'devori tugadi (shariah rules, Zakat payment records, Murabaha/Ijara
+kalkulyatorlari + draft shartnomalar, SPA UI) — lekin bu **illustrative/
+ta'limiy**: jonli marketplace, real disbursement, bank approval yoki escrow
+YO'Q, (4) README eskirgan.
 
 ## 2. Technology Stack
 
@@ -37,7 +40,7 @@ Faqat repozitoriyada tasdiqlangan texnologiyalar:
 | Til | Python | 3.13 (requires-python >=3.13) | `venv` — CPython 3.13 |
 | Web framework | FastAPI | 0.138.2 | + uvicorn 0.49.0 |
 | Validation | Pydantic / pydantic-settings | 2.13.4 / 2.14.2 | `app/core/config.py` |
-| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 11 migratsiya, head da |
+| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 13 migratsiya, head da |
 | DB | PostgreSQL | 16 (Docker) | Jonli: localhost:5432/tmlscore |
 | Cache/rate-limit | Redis | 7 (Docker) | Jonli: ishlayapti (PING OK) |
 | Auth | python-jose + pwdlib | 3.5.0 / 0.3.0 | JWT HS256 + Argon2 |
@@ -58,13 +61,13 @@ Qatlamli Clean Architecture (ARCHITECTURE.md va `app/` tuzilishi bilan mos):
 ```
 HTTP / REST
    ↓
-API layer        app/api (17 router) + app/auth
+API layer        app/api (24 router) + app/auth
    ↓
-Service layer    app/services (22 servis)
+Service layer    app/services (28 servis)
    ↓
 Repository layer app/repositories (16 repository)
    ↓
-Data layer       app/models (18 model) + app/db + alembic/
+Data layer       app/models (21 model) + app/db + alembic/
    ↓
 Infrastructure   PostgreSQL · Redis · Docker · Telegram bot
 ```
@@ -226,25 +229,35 @@ Real default/repayment ma'lumotlari yo'q — hamma label surrogate. Kutilgan hol
 
 ## 9. Islamic Finance Status
 
+Faza 5 — Islamic Finance Foundation **backend + SPA UI** (2026-08-09) yakunlandi.
+Barcha API'lar mavjud `app/api/islamic.py` + `app/api/zakat.py` dan, servislar
+`app/services/shariah_rules.py` / `app/services/islamic_service.py` dan qayta
+ishlatiladi (duplikat yo'q).
+
 | Xususiyat | Holat | Izoh |
 |---|---|---|
-| Zakat | ✅ IMPLEMENTED | 2.5% net_assets, nisab 85g oltin, gold_price UZS/gram, API + UI + testlar |
-| Shariah-compliance tekshiruvi | ❌ MISSING | Kodda yo'q |
-| Murabaha | ❌ MISSING | Kodda yo'q |
-| Ijara | ❌ MISSING | Kodda yo'q |
-| Musharakah / Mudarabah | ❌ MISSING | Kodda yo'q |
-| Halal/Riba-free yorliqlash | ❌ MISSING | Kodda yo'q (`loans.interest_rate` riba modeli bilan) |
-| Sukuk / purification | ❌ MISSING | Kodda yo'q |
+| Shariah-compliance tekshiruvi | ✅ IMPLEMENTED | `shariah_rules.classify/riba/haram_spend/compliance_score` + `GET /api/islamic/shariah-status` (compliance_score, label, riba_exposure, haram stats, zakat summary) |
+| Zakat kalkulyatori | ✅ IMPLEMENTED | 2.5% net_assets, nisab 85g oltin, gold_price UZS/gram; `GET /zakat/calculate` |
+| Zakat payment records | ✅ IMPLEMENTED | `ZakatPayment` modeli + `/api/zakat` (record/list/paid/annual_summary); SPA'da hisob + yillik jamlama + to'lash |
+| Halal mahsulotlar katalogi | ✅ IMPLEMENTED | `GET /api/islamic/catalog` — halal aktivlar (draft/active); SPA'da ro'yxat + status pillalari |
+| Murabaha (cost + ustama, foizsiz) | ✅ IMPLEMENTED (illustrative) | quote kalkulyatori (`POST /api/islamic/quotes`) + draft shartnoma (`POST /api/islamic/contracts`); SPA'da "Ustama (profit)" — foiz emas |
+| Ijara (rent-to-own) | ✅ IMPLEMENTED (illustrative) | quote + draft shartnoma; SPA'da ijara jadvali; **buyout (iqtina') hali yo'q** |
+| Musharakah / Mudarabah | ❌ MISSING | Faza 6.3 ochiq — hali yozilmagan |
+| Sukuk / purification | ❌ MISSING | Keyingi bosqich |
+| Halal/Riba-free yorliqlash (tranzaksiya/karta) | ⚠️ Cheklangan | Katalog va qaror kartalarida `is_halal` ko'rinadi; tranzaksiya/kartalarda individual yorliq yo'q |
 
-Eslatma: `loans.interest_rate` an'anaviy foizli kreditga mos — Shariah
-yo'nalishda bu model qayta ko'rib chiqilishi kerak. Zakat — yo'nalishga mos
-yagona mavjud komponent.
+Eslatma (PATH A): `loans.interest_rate` an'anaviy foizli kredit modeli — `loans`
+CRUD Islamic mahsulot sifatida ochilmaydi (ataylab). Murabaha/Ijara
+hisob-kitoblari **illustrative / ta'limiy**: bank tasdig'i (approval), real
+disbursement, escrow va marketplace YO'Q — UI har bir kalkulyatorda buni
+ko'rsatadi.
 
 ## 10. Frontend Status
 
-Vanilla JS SPA (Chart.js 4.4.1 CDN). `index.html` 52KB, `app.js` 96KB,
-`style.css` 51KB. 14 ta view: dashboard, score, transactions, cards, budgets,
-loans, debts, savings, sms, zakat, recommendations, ml, profile + auth view.
+Vanilla JS SPA (Chart.js 4.4.1 CDN). `index.html`, `app.js`, `style.css`
+(loyiha davomida kattalashib bormoqda). 15 ta view: dashboard, score,
+transactions, cards, budgets, loans, debts, savings, sms, zakat, islamic,
+recommendations, ml, profile + auth view.
 
 - i18n: uz / ru / en (`LANG_LS`)
 - Tema: light/dark toggle (orange `#F5A300`)
@@ -255,10 +268,15 @@ loans, debts, savings, sms, zakat, recommendations, ml, profile + auth view.
 - Approval Odds: gauge + factorlar + sabablar + keyingi qadamlar
 - Eksport tugmalari: score CSV, hisobot PDF, transactions CSV
 - Karta: health score, freeze/lock, adopt, analytics, settings modal
+- Islamic Finance: shariah status kartasi (compliance score, riba ta'siri, haram
+  stats), zakat (hisob + yillik jamlama + to'lash), halal katalog (draft/active),
+  Murabaha/Ijara kalkulyatorlari ("Ustama (profit)", installment jadvali) + draft
+  shartnoma saqlash; barcha kalkulyatorlarda ta'limiy disclaimerlar
 
 **Backend↔Frontend ulanish:**
 - ✅ Ulangan: auth, profil, skor, tranzaksiyalar, kartalar, byudjet, qarzlar,
-  jamg'arma, SMS, zakat, tavsiyalar, ML (predict), notification, eksport, loans
+  jamg'arma, SMS, zakat, tavsiyalar, ML (predict), notification, eksport, loans,
+  islamic (shariah-status, catalog, quotes, contracts)
 - ⚠️ UI si yo'q: CSV import, import tarixi, ML train/model registry/drift
   (admin), audit-log, sessions/devices (Security Center)
 
@@ -272,15 +290,18 @@ loans, debts, savings, sms, zakat, recommendations, ml, profile + auth view.
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
-- **Total: 280** | **Passed: 280** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
-- Vaqt: ~82 soniya
+- **Total: 425** | **Passed: 425** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~510 soniya (0:08:30)
 - 20 unit test fayli + 10 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
   score alerts, recommendation engine, ML (features, metrics, selection, woe,
   scorecard, artifact paths), budget, card, debt, savings, loan, export, sms,
-  zakat, static frontend + barcha modul integration testlari
+  zakat, shariah rules, islamic service, static frontend (islamic view id'lari,
+  murabaha "profit" yorlig'i, disclaimers, quick-link) + barcha modul
+  integration testlari
+- Faza 5 qo'shimchasi: 420 → **425 passed** (+5 static frontend testi)
 - Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
-- 257 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
+- 252 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
   deprecation) — jiddiy emas
 
 ## 12. Docker / Deployment Status
@@ -459,4 +480,5 @@ readout. Financial Profile endi SPA'da to'liq view'ga ega.
    B2B API ga tayyorgarlik. Xavf: foydalanuvchi roziligi, OAuth, PII siyosati.)
 3. Boshqa fazalardan: 1.3 Security Center UI (sessions/audit-log), 1.4 kredit
    kalkulyator, 1.5 Credit Builder yo'l xaritasi, 3.1 SHAP barcha modellar,
-   3.3 Shariah-ready, Faza 4 Islamic Finance Foundation.
+   4.2 Shariah omili score modelida (rule-v2), 6.3 Musharakah/Mudarabah,
+   jonli marketplace/approval (Faza 5 yakunidagi ochiq bandlar).
