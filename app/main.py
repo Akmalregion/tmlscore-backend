@@ -23,6 +23,7 @@ from app.api.financial_health import router as financial_health_router
 from app.api.financial_profile import router as financial_profile_router
 from app.api.financial_report import router as financial_report_router
 from app.api.imports import router as imports_router
+from app.api.islamic import router as islamic_router
 from app.api.loans import router as loans_router
 from app.api.ml import router as ml_router
 from app.api.net_worth import router as net_worth_router
@@ -135,6 +136,7 @@ app.include_router(exports_router)
 app.include_router(savings_router)
 app.include_router(sms_router)
 app.include_router(zakat_router)
+app.include_router(islamic_router)
 app.include_router(net_worth_router)
 app.include_router(tools_router)
 app.include_router(financial_health_router)

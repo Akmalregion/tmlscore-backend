@@ -11,6 +11,7 @@ from .category import Category
 from .credit_score import CreditScore
 from .debt import Debt
 from .dispute import Dispute
+from .financing_contract import FinancingContract
 from .loan import Loan
 from .ml_model import MLModel
 from .notification import Notification
@@ -23,6 +24,7 @@ from .transaction import Transaction
 from .uploaded_file import UploadedFile
 from .user import User
 from .user_preference import UserPreference
+from .zakat_payment import ZakatPayment
 
 __all__ = [
     "AIPrediction",
@@ -32,6 +34,7 @@ __all__ = [
     "CreditScore",
     "Debt",
     "Dispute",
+    "FinancingContract",
     "Loan",
     "MLModel",
     "Notification",
@@ -44,4 +47,5 @@ __all__ = [
     "UploadedFile",
     "User",
     "UserPreference",
+    "ZakatPayment",
 ]

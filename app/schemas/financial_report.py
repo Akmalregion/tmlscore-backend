@@ -28,6 +28,8 @@ class FinancialReportRead(BaseModel):
     recommendations: dict
     financing_readiness: dict
     ml: dict
+    # Phase 4: Shariah-awareness snapshot (educational, never a ruling).
+    islamic: dict | None = None
     # Section -> source marker (USER_PROVIDED | IMPORTED | CALCULATED |
     # MODEL_DERIVED) so every number can be traced back to where it came from.
     data_sources: dict[str, str]

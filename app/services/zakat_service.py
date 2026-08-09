@@ -13,9 +13,11 @@ Business rules:
 
 from decimal import Decimal
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.models.zakat_payment import ZakatPayment
 from app.repositories.debt_repository import DebtRepository
 from app.repositories.savings_goal_repository import SavingsGoalRepository
 from app.services.transaction_service import summarize_transactions
@@ -70,4 +72,84 @@ def calculate_zakat(
         "net_assets": net_assets,
         "nisab_met": nisab_met,
         "zakat_amount": zakat_amount,
+    }
+
+
+def record_zakat_payment(
+    db: Session,
+    user_id: int,
+    amount: Decimal,
+    period_year: int,
+    notes: str | None = None,
+) -> ZakatPayment:
+    """Persist a zakat payment record for the given period year."""
+    payment = ZakatPayment(
+        user_id=user_id,
+        amount=amount,
+        period_year=period_year,
+        notes=notes,
+    )
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def list_zakat_payments(
+    db: Session,
+    user_id: int,
+    skip: int = 0,
+    limit: int = 50,
+) -> tuple[list[ZakatPayment], int]:
+    """Return (payments, total) newest-first for the user."""
+    base = select(ZakatPayment).where(ZakatPayment.user_id == user_id)
+    total = db.scalar(
+        select(func.count()).select_from(ZakatPayment).where(
+            ZakatPayment.user_id == user_id
+        )
+    )
+    items = list(
+        db.scalars(
+            base.order_by(ZakatPayment.paid_at.desc(), ZakatPayment.id.desc())
+            .offset(skip)
+            .limit(limit)
+        )
+    )
+    return items, int(total or 0)
+
+
+def paid_zakat_for_year(db: Session, user_id: int, period_year: int) -> Decimal:
+    """Sum of the user's recorded zakat payments for a period year."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(ZakatPayment.amount), 0)).where(
+            ZakatPayment.user_id == user_id,
+            ZakatPayment.period_year == period_year,
+        )
+    )
+    return Decimal(str(total or ZERO))
+
+
+def zakat_annual_summary(
+    db: Session,
+    user_id: int,
+    period_year: int,
+    gold_price_per_gram: Decimal | None = None,
+) -> dict:
+    """Period summary: due, paid, remaining and the poor-share (kambag'al).
+
+    Per mainstream Shariah opinion the entire zakat is distributed among the 8
+    eligible asnaf categories (the poor among them), so the kambag'al share for
+    the outstanding amount equals the full remaining balance. Informational.
+    """
+    zakat = calculate_zakat(db, user_id, gold_price_per_gram)
+    due = zakat["zakat_amount"]
+    paid = paid_zakat_for_year(db, user_id, period_year)
+    remaining = max(due - paid, ZERO)
+    return {
+        "period_year": period_year,
+        "zakat_due": due,
+        "zakat_paid": paid,
+        "zakat_remaining": remaining,
+        "poor_share": remaining,
+        "nisab_met": zakat["nisab_met"],
     }

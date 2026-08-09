@@ -9,7 +9,7 @@ income, debt-to-income, data depth). Halal financing products arrive in the
 Islamic phases (Murabaha/Ijara).
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user
@@ -25,13 +25,16 @@ router = APIRouter(prefix="/loans", tags=["loans"])
 def loan_eligibility(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    lang: str = Query(default="uz", pattern="^(uz|ru|en)$"),
 ) -> LoanEligibility:
     """Estimate the user's credit approval probability (Approval Odds).
 
     The estimate is computed live from the latest credit score, declared
     monthly income, open loans and borrowed debts. It is a transparent
-    rule-based estimate, not a lending decision.
+    rule-based estimate, not a lending decision. Since Phase 4 the payload
+    also reports whether the profile is a Shariah (riba-free) candidate for
+    halal financing products.
     """
-    result = compute_eligibility(db, current_user)
+    result = compute_eligibility(db, current_user, lang=lang)
     result["factors"] = [EligibilityFactor(**f) for f in result["factors"]]
     return LoanEligibility(**result)

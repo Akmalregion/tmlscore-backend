@@ -26,6 +26,37 @@ ZERO = Decimal("0")
 # over this many months as a conservative monthly obligation.
 DEBT_SPREAD_MONTHS = Decimal("6")
 
+# Shariah-conscious flags (Phase 4): a riba-free profile is a halal candidate.
+_HALAL_CANDIDATE_NOTE = {
+    "uz": (
+        "Profil riba (foiz)siz — halol (Shariah-compliant) moliyalashtirish "
+        "mahsulotlariga nomzod sifatida baholanadi (Murabaha / Ijara)."
+    ),
+    "ru": (
+        "Профиль свободен от рибы (процентов) — рассматривается как кандидат "
+        "на халяльное финансирование (Мурабаха / Иджара)."
+    ),
+    "en": (
+        "Riba-free profile — assessed as a candidate for halal (Shariah-compliant) "
+        "financing products (Murabaha / Ijara)."
+    ),
+}
+
+_RIBA_EXPOSED_NOTE = {
+    "uz": (
+        "Faol foizli (riba) kreditlar mavjud — halol moliyalashtirishga o'tishdan "
+        "oldin ularni yopish yoki qayta moliyalashtirish tavsiya etiladi."
+    ),
+    "ru": (
+        "Обнаружены активные процентные (риба) кредиты — до перехода на халяльное "
+        "финансирование рекомендуется их закрыть или рефинансировать."
+    ),
+    "en": (
+        "Active interest-bearing (riba) loans found — consider closing or "
+        "refinancing them before pursuing halal financing."
+    ),
+}
+
 
 def estimate_approval_odds(
     *,
@@ -33,6 +64,8 @@ def estimate_approval_odds(
     monthly_income: Decimal,
     monthly_debt_payment: Decimal,
     history_months: int = 0,
+    riba_exposure: bool = False,
+    lang: str = "uz",
 ) -> dict:
     """Estimate the approval probability (0-100) for the given profile.
 
@@ -220,10 +253,17 @@ def estimate_approval_odds(
         "factors": factors,
         "reasons": reasons,
         "next_steps": next_steps,
+        # Phase 4: riba-free profiles are halal-financing candidates.
+        "is_halal_candidate": not riba_exposure,
+        "halal_note": (
+            _RIBA_EXPOSED_NOTE.get(lang, _RIBA_EXPOSED_NOTE["uz"])
+            if riba_exposure
+            else _HALAL_CANDIDATE_NOTE.get(lang, _HALAL_CANDIDATE_NOTE["uz"])
+        ),
     }
 
 
-def compute_eligibility(db: Session, user: User) -> dict:
+def compute_eligibility(db: Session, user: User, lang: str = "uz") -> dict:
     """Gather the user's data and run the Approval Odds estimate."""
     snapshot = get_latest(db, user.id)
     score = snapshot.score if snapshot is not None else None
@@ -244,6 +284,13 @@ def compute_eligibility(db: Session, user: User) -> dict:
     )
     monthly_debt_payment = loan_payments + borrowed_balance / DEBT_SPREAD_MONTHS
 
+    # Phase 4: any active interest-bearing loan means the profile is exposed to
+    # riba and is therefore not a halal-financing candidate yet.
+    riba_exposure = any(
+        loan.status == "active" and (loan.interest_rate or ZERO) > ZERO
+        for loan in user.loans
+    )
+
     metrics = compute_metrics(db, user)
     history_months = metrics["months_of_history"]
 
@@ -252,6 +299,8 @@ def compute_eligibility(db: Session, user: User) -> dict:
         monthly_income=monthly_income,
         monthly_debt_payment=monthly_debt_payment,
         history_months=history_months,
+        riba_exposure=riba_exposure,
+        lang=lang,
     )
     result["monthly_income"] = monthly_income
     result["monthly_debt_payment"] = monthly_debt_payment

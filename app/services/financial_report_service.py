@@ -33,6 +33,7 @@ from app.services.credit_score_service import (
     get_score_change_explanation,
 )
 from app.services.financial_health_service import compute_financial_health
+from app.services.islamic_service import get_shariah_status
 from app.services.loan_service import compute_eligibility
 from app.services.recommendation_service import list_recommendations
 
@@ -250,6 +251,14 @@ def _compose_ml(db: Session, user: User) -> dict:
     }
 
 
+def _compose_islamic(db: Session, user: User, lang: str) -> dict:
+    """Shariah-awareness snapshot (Phase 4) — educational, never a ruling."""
+    return {
+        **get_shariah_status(db, user, lang=lang),
+        "source": "CALCULATED",
+    }
+
+
 def compose_report_sections(
     *,
     profile: dict,
@@ -261,6 +270,7 @@ def compose_report_sections(
     recommendations: dict,
     financing_readiness: dict,
     ml: dict,
+    islamic: dict | None = None,
     lang: str = "uz",
 ) -> dict:
     """Pure composition of the report payload (unit-testable without a DB).
@@ -282,6 +292,7 @@ def compose_report_sections(
         "recommendations": recommendations,
         "financing_readiness": financing_readiness,
         "ml": ml,
+        "islamic": islamic,
         "data_sources": {
             "profile": "USER_PROVIDED",
             "cashflow": "CALCULATED",
@@ -292,6 +303,7 @@ def compose_report_sections(
             "recommendations": "MODEL_DERIVED",
             "financing_readiness": "CALCULATED",
             "ml": "MODEL_DERIVED",
+            "islamic": "CALCULATED",
         },
     }
 
@@ -313,6 +325,7 @@ def build_financial_report(db: Session, user: User, lang: str = "uz") -> dict:
         recommendations=_compose_recommendations(db, user),
         financing_readiness=_compose_financing_readiness(db, user, l),
         ml=_compose_ml(db, user),
+        islamic=_compose_islamic(db, user, l),
         lang=l,
     )
 

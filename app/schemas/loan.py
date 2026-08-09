@@ -33,3 +33,8 @@ class LoanEligibility(BaseModel):
     factors: list[EligibilityFactor] = []
     reasons: list[str] = []
     next_steps: list[str] = []
+    # Shariah-conscious flag (Phase 4): True when the profile has no active
+    # interest-bearing (riba) loans — a candidate for halal financing products.
+    is_halal_candidate: bool = False
+    # Localized explanation of the halal-candidate flag.
+    halal_note: str = ""

@@ -19,6 +19,7 @@ from app.models import (
     CreditScore,
     Debt,
     Dispute,
+    FinancingContract,
     Loan,
     Notification,
     PaymentCard,
@@ -30,6 +31,7 @@ from app.models import (
     UploadedFile,
     User,
     UserPreference,
+    ZakatPayment,
 )
 
 # this is the Alembic Config object, which provides

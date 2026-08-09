@@ -13,6 +13,7 @@ hosil qilinadi va hech qachon sinxrondan chiqib qolmaydi.
 servisidagi kabi pattern.
 """
 
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -22,7 +23,14 @@ from app.repositories.debt_repository import DebtRepository
 from app.services.credit_score_service import compute_metrics, get_latest
 from app.services.financial_health_service import MIN_HISTORY_MONTHS, MIN_TXN_COUNT
 from app.services.net_worth_service import compute_net_worth
-from app.services.zakat_service import calculate_zakat
+from app.services.shariah_rules import (
+    compliance_score as shariah_compliance_score,
+    haram_spend_stats,
+)
+from app.services.zakat_service import (
+    calculate_zakat,
+    paid_zakat_for_year,
+)
 
 ZERO = Decimal("0")
 THREE = Decimal("3")
@@ -88,6 +96,7 @@ def compose_financial_profile(
     debt_total: Decimal,
     zakat: dict,
     riba_exposure: bool,
+    compliance_score: int | None = None,
     score: int | None,
     risk_level: str | None,
     model_version: str | None,
@@ -196,6 +205,7 @@ def compose_financial_profile(
             "riba_note": _t(
                 lang, **_RIBA_NOTES["exposed" if riba_exposure else "none"]
             ),
+            "compliance_score": compliance_score,
         },
         "score": {
             "score": score,
@@ -214,12 +224,22 @@ def compute_financial_profile(db: Session, user: User, lang: str = "uz") -> dict
         loan.status == "active" and (loan.interest_rate or ZERO) > ZERO
         for loan in user.loans
     )
+    zakat = calculate_zakat(db, user.id)
     return compose_financial_profile(
         metrics=metrics,
         net_worth=compute_net_worth(db, user.id),
         debt_total=debt_total,
-        zakat=calculate_zakat(db, user.id),
+        zakat=zakat,
         riba_exposure=riba_exposure,
+        compliance_score=shariah_compliance_score(
+            riba_exposure=riba_exposure,
+            haram_spend_count=haram_spend_stats(db, user.id)["count"],
+            zakat_paid_this_year=paid_zakat_for_year(
+                db, user.id, date.today().year
+            )
+            > ZERO,
+            nisab_met=zakat["nisab_met"],
+        ),
         score=snapshot.score if snapshot is not None else None,
         risk_level=snapshot.risk_level if snapshot is not None else None,
         model_version=snapshot.model_version if snapshot is not None else None,

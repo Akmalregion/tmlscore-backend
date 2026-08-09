@@ -85,3 +85,9 @@ class User(Base):
     savings_goals = relationship(
         "SavingsGoal", back_populates="user", cascade="all, delete-orphan"
     )
+    zakat_payments = relationship(
+        "ZakatPayment", back_populates="user", cascade="all, delete-orphan"
+    )
+    financing_contracts = relationship(
+        "FinancingContract", back_populates="user", cascade="all, delete-orphan"
+    )
