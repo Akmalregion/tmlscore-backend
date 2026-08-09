@@ -1742,6 +1742,7 @@ async function loadForecast(boxId) {
           <div class="fc-label">${RISK_LABELS[f.forecast_risk_level] || esc(f.forecast_risk_level)}</div></div>
       </div>
       <div style="text-align:center;color:var(--green);font-weight:800;font-size:15px">+${f.estimated_improvement} ball o'sishi kutilmoqda</div>
+      <div class="mr-s muted" style="margin-top:8px;text-align:center">📌 Bashorat taxminiy / illustrative — aniq kafolat emas. Natija tavsiyalarga amal qilishga bog'liq.</div>
       ${gains.length ? `<div class="factor-gains">${gains.map((g) => `
         <div class="factor-row"><span class="factor-name">${esc(g.factor)}</span>
           <div class="factor-bar"><i style="width:${Math.max(4, (g.points_gain / maxGain) * 100)}%"></i></div>

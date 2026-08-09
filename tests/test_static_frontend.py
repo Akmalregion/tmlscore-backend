@@ -221,3 +221,17 @@ def test_spa_islamic_quicklink_from_profile():
     resp = client.get("/")
     assert 'data-goto="islamic"' in resp.text
 
+
+def test_static_js_score_forecast_has_disclaimer():
+    # Phase 2.3: the light projection reuses /recommendations/score-forecast and
+    # is explicitly labelled illustrative — never a guarantee. No fabricated
+    # factor reasons appear next to it.
+    resp = client.get("/")
+    assert 'id="forecast-box"' in resp.text
+    assert 'id="forecast-box-reco"' in resp.text
+    js = client.get("/static/js/app.js")
+    assert "async function loadForecast" in js.text
+    assert "/recommendations/score-forecast" in js.text
+    assert "taxminiy" in js.text
+    assert "kafolat emas" in js.text
+

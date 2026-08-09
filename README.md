@@ -110,6 +110,9 @@ AI-powered financial intelligence and credit scoring platform.
     transaction + profile data and stores a history snapshot
   - `GET /credit-scores/me` — latest snapshot (404 before the first recalculation)
   - `GET /credit-scores/history` — paginated score history (newest first) for trends
+  - The score view plots that history as a **trend chart** with per-measurement
+    deltas, and shows an **illustrative** forecast (labelled "taxminiy — kafolat
+    emas", never a guarantee) from `GET /recommendations/score-forecast` (Phase 2.3)
   - **Transparent rule engine** (`rule-v1`): six weighted factors — income
     stability, savings rate, payment discipline, data depth, account maturity
     and profile reliability — with `risk_level` (`low`/`medium`/`high`/`very_high`)
@@ -348,7 +351,16 @@ pytest tests -v
 | POST   | `/sms/parse`             | Parse a bank SMS into a transaction           |
 | POST   | `/sms/parse-preview`     | Preview the parsed SMS result                 |
 | GET    | `/zakat/calculate`       | Zakat obligation (2.5% of net assets, 85g nisab) |
-| GET    | `/loans/eligibility`     | Financing readiness / Approval Odds (read-only, no loan CRUD) |
+| GET    | `/zakat/annual`          | Zakat period summary (due / paid / remaining, poor share) |
+| POST   | `/zakat/records`         | Record a zakat payment for a period year |
+| GET    | `/zakat/records`         | My zakat payment history |
+| GET    | `/islamic/shariah-status`| Shariah-awareness snapshot (compliance score, riba exposure, haram stats) |
+| GET    | `/islamic/products`      | Educational halal product catalogue |
+| GET    | `/islamic/murabaha/calculator` | Murabaha quote (cost + disclosed profit, no interest) |
+| GET    | `/islamic/ijara/calculator`   | Ijara (rent-to-own) quote |
+| GET    | `/islamic/contracts`     | My planning-only financing contracts |
+| POST   | `/islamic/contracts`     | Save a planning-only draft contract |
+| GET    | `/loans/eligibility`     | Financing readiness / Approval Odds (read-only, no loan CRUD; reports `is_halal_candidate` informational flag) |
 | GET    | `/net-worth`             | My assets, liabilities and net worth          |
 | GET    | `/exports/transactions.csv` | Download my transactions as CSV (BOM)      |
 | GET    | `/exports/score-history.csv` | Download my score history as CSV           |
@@ -389,11 +401,14 @@ Interactive docs are available at `http://localhost:8000/docs`.
 (Credit score engine — 300–850 score + risk explanation) ✅, Step 8
 (Recommendation engine — personalized advice + score improvement forecast) ✅
 Step 9 (ML pipeline — feature engineering, training, evaluation, model
-versioning) ✅ and Step 10 (Cards module — Mening kartalarim: card linking,
-security actions, AI card-health score + insights) ✅ complete. Step 11
-(tests, docs, deployment) in progress — full test suite passing (**342 tests**),
-quick-start demo + seed scripts added, Docker image pinned to the tested
-Python 3.13 runtime.
+versioning) ✅, Step 10 (Cards module — Mening kartalarim: card linking,
+security actions, AI card-health score + insights) ✅, Phase 4/5 (Islamic
+Finance Foundation — Zakat payments + annual summary, Shariah-compliance
+status, halal product catalogue, Murabaha / Ijara **illustrative** calculators
+with draft contracts, SPA "Islomiy moliya" view) ✅ and the Pre-Phase-5 close
+(score history trend + illustrative forecast, data-source strategy note) ✅
+complete. Full test suite passing (**427 tests**); quick-start demo + seed
+scripts added, Docker image pinned to the tested Python 3.13 runtime.
 
 ### Phase 3 — beta polish (2026-08-08)
 
@@ -415,10 +430,16 @@ Python 3.13 runtime.
 - **Scale display fixed** — the score bands header now reads 300–850 (the
   engine is FICO-like 300–850; the stale "300 – 900" text was removed).
 
-> **Islamic finance scope:** Zakat calculator is implemented. Conventional
-> interest-bearing financing products (the legacy `loans.interest_rate` field)
-> are **not** exposed — `GET /loans/eligibility` is a read-only financing-readiness
-> estimate, and halal products (Murabaha / Ijara) are planned on the roadmap
-> (`ROADMAP.md`), not yet shipped. Phase 3 deliberately ships **no** financing
-> products — only transparency features.
+> **Islamic finance scope (Phase 4/5, 2026-08-09):** Zakat calculator + payment
+> records + annual summary, Shariah-compliance status (`GET /islamic/shariah-status`),
+> an educational halal product catalogue, and **illustrative** Murabaha (cost +
+> disclosed profit in fixed installments) and Ijara (rent-to-own) calculators with
+> planning-only draft contracts — all exposed in the "Islomiy moliya" SPA view.
+> Every calculator is explicitly labelled educational: **not** an approval, offer,
+> fatwa or bank decision; there is no disbursement, escrow or marketplace.
+> Conventional interest-bearing products remain locked (**PATH A**): the legacy
+> `loans.interest_rate` field is never exposed as a credit product, and
+> `GET /loans/eligibility` stays a read-only financing-readiness estimate that also
+> reports `is_halal_candidate` (informational only — not a Shariah ruling). The
+> score view's forecast is labelled "taxminiy — kafolat emas".
 

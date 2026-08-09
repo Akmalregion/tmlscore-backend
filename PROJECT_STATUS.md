@@ -29,7 +29,7 @@ hisob-kitobi (PATH A qarori — ataylab), (3) Islamic Finance Foundation
 po'devori tugadi (shariah rules, Zakat payment records, Murabaha/Ijara
 kalkulyatorlari + draft shartnomalar, SPA UI) — lekin bu **illustrative/
 ta'limiy**: jonli marketplace, real disbursement, bank approval yoki escrow
-YO'Q, (4) README eskirgan.
+YO'Q, (4) Security Center UI (sessions/audit-log) va SHAP barcha modellar uchun ochiq — README Pre-Phase-5 yakunida kod bilan sinxronlandi.
 
 ## 2. Technology Stack
 
@@ -236,12 +236,12 @@ ishlatiladi (duplikat yo'q).
 
 | Xususiyat | Holat | Izoh |
 |---|---|---|
-| Shariah-compliance tekshiruvi | ✅ IMPLEMENTED | `shariah_rules.classify/riba/haram_spend/compliance_score` + `GET /api/islamic/shariah-status` (compliance_score, label, riba_exposure, haram stats, zakat summary) |
+| Shariah-compliance tekshiruvi | ✅ IMPLEMENTED | `shariah_rules.classify/riba/haram_spend/compliance_score` + `GET /islamic/shariah-status` (compliance_score, label, riba_exposure, haram stats, zakat summary) |
 | Zakat kalkulyatori | ✅ IMPLEMENTED | 2.5% net_assets, nisab 85g oltin, gold_price UZS/gram; `GET /zakat/calculate` |
-| Zakat payment records | ✅ IMPLEMENTED | `ZakatPayment` modeli + `/api/zakat` (record/list/paid/annual_summary); SPA'da hisob + yillik jamlama + to'lash |
-| Halal mahsulotlar katalogi | ✅ IMPLEMENTED | `GET /api/islamic/catalog` — halal aktivlar (draft/active); SPA'da ro'yxat + status pillalari |
-| Murabaha (cost + ustama, foizsiz) | ✅ IMPLEMENTED (illustrative) | quote kalkulyatori (`POST /api/islamic/quotes`) + draft shartnoma (`POST /api/islamic/contracts`); SPA'da "Ustama (profit)" — foiz emas |
-| Ijara (rent-to-own) | ✅ IMPLEMENTED (illustrative) | quote + draft shartnoma; SPA'da ijara jadvali; **buyout (iqtina') hali yo'q** |
+| Zakat payment records | ✅ IMPLEMENTED | `ZakatPayment` modeli + `/zakat/records` (POST/GET) + `/zakat/annual` (due/paid/remaining, kambag'al ulushi); SPA'da hisob + yillik jamlama + to'lash |
+| Halal mahsulotlar katalogi | ✅ IMPLEMENTED | `GET /islamic/products` — halal aktivlar (draft/active); SPA'da ro'yxat + status pillalari |
+| Murabaha (cost + ustama, foizsiz) | ✅ IMPLEMENTED (illustrative) | quote kalkulyatori (`GET /islamic/murabaha/calculator`) + draft shartnoma (`GET/POST /islamic/contracts`); SPA'da "Ustama (profit)" — foiz emas |
+| Ijara (rent-to-own) | ✅ IMPLEMENTED (illustrative) | quote (`GET /islamic/ijara/calculator`) + draft shartnoma; SPA'da ijara jadvali; **buyout (iqtina') hali yo'q** |
 | Musharakah / Mudarabah | ❌ MISSING | Faza 6.3 ochiq — hali yozilmagan |
 | Sukuk / purification | ❌ MISSING | Keyingi bosqich |
 | Halal/Riba-free yorliqlash (tranzaksiya/karta) | ⚠️ Cheklangan | Katalog va qaror kartalarida `is_halal` ko'rinadi; tranzaksiya/kartalarda individual yorliq yo'q |
@@ -262,7 +262,7 @@ recommendations, ml, profile + auth view.
 - i18n: uz / ru / en (`LANG_LS`)
 - Tema: light/dark toggle (orange `#F5A300`)
 - Dashboard: ball gauge, monthly/category chartlar, mini-tranzaksiyalar
-- Score: gauge + risk + tarix + faktor breakdown + what-if simulyator
+- Score: gauge + risk + tarix trend chart (Ball tarixi) + delta ro'yxati + faktor breakdown + what-if simulyator + bashorat (label: "taxminiy — kafolat emas")
 - Notification bell: badge + dropdown + read-all
 - Byudjet: summary + ro'yxat + modal + alert check
 - Approval Odds: gauge + factorlar + sabablar + keyingi qadamlar
@@ -290,8 +290,8 @@ recommendations, ml, profile + auth view.
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
-- **Total: 425** | **Passed: 425** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
-- Vaqt: ~510 soniya (0:08:30)
+- **Total: 427** | **Passed: 427** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~170 soniya (0:02:49) — Pre-Phase-5 yakuni, 2026-08-09
 - 20 unit test fayli + 10 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
   score alerts, recommendation engine, ML (features, metrics, selection, woe,
@@ -300,6 +300,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
   murabaha "profit" yorlig'i, disclaimers, quick-link) + barcha modul
   integration testlari
 - Faza 5 qo'shimchasi: 420 → **425 passed** (+5 static frontend testi)
+- Pre-Phase-5 yopilish (2026-08-09): 425 → **427 passed** (+1 static forecast disclaimer, +1 shariah-candidate loan service)
 - Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
 - 252 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
   deprecation) — jiddiy emas
@@ -436,7 +437,8 @@ shaffoflik xususiyatlari).
 **Ochiq (Faza 3.1 / keyingi):**
 1. 3.1 "Why this score" barcha ML model tiplari uchun (SHAP/permutation) — faqat
    scorecard_lr + rule-v1 faktorlar.
-2. 3.3 Financing Readiness Shariah-ready qismi (halal filtrlash) — Faza 4 da.
+2. ✅ 3.3 Shariah-ready qismi — bajarildi (2026-08-09): `/loans/eligibility`
+   payloadida `is_halal_candidate` + `halal_note` (axborot uchun, fatvo emas).
 3. Telegram bot DB TODO'lari va frontend E2E avtomatizatsiyasi.
 
 ## 19. Phase 2.1 Progress (2026-08-08)
@@ -472,13 +474,15 @@ readout. Financial Profile endi SPA'da to'liq view'ga ega.
 | Tests | Static frontend +4 (`tests/test_static_frontend.py`): profile view DOM id'lari, "informational not offer" matni, ML secondary readout, quick-links; `node --check` — JS sintaksisi toza |
 | Total | 391 → **395 passed** (0 failed / 0 errors) — to'liq `pytest -q` yugurishida (11:06 daqiqa, shu jumladan jonli PG integration testlari) |
 
-**Ochiq (Faza 2):**
-1. 2.3 Score tarixida trend + proyeksiya (linear/ML extrapolation) — keyingi.
-2. 2.4 Real data manbasi (bank API / hamkorlik) — faqat strategiya, kod emas.
-   (Bir paragraf: strategik yo'nalish — bank API'lari yoki TPS (kredit byuro)
-   hamkorligi orqali tranzaksiya manbaini kengaytirish; soft-pull skoring Faza 8
-   B2B API ga tayyorgarlik. Xavf: foydalanuvchi roziligi, OAuth, PII siyosati.)
-3. Boshqa fazalardan: 1.3 Security Center UI (sessions/audit-log), 1.4 kredit
-   kalkulyator, 1.5 Credit Builder yo'l xaritasi, 3.1 SHAP barcha modellar,
+### 20.1 Phase 2.3–2.4 yopilishi (2026-08-09, Pre-Phase-5)
+
+| Band | Holat | Natija |
+|---|---|---|
+| 2.3 Score trend + proyeksiya | ✅ DONE | UI'da allaqachon `chart-history` chiziqli trend (sana + ball), `history-list` har bir o'lchovda oldingisiga nisbatan delta, `score-trend-note` trend izohi; proyeksiya — mavjud `GET /recommendations/score-forecast` re-use qilinadi (yangi API yozilmadi); label: **"taxminiy / illustrative — aniq kafolat emas"**; uydirma faktor-sabablar yo'q |
+| 2.4 Real data manbasi | 📄 STRATEGY ONLY | Kod YO'Q — strategiya hujjatlashtirildi: hozir CSV/SMS/manual; kelajakda bank API / open-banking / TPS (kredit byuro) hamkorligi orqali tranzaksiya manbaini kengaytirish; soft-pull skoring Faza 8 B2B API ga tayyorgarlik. Xavflar: foydalanuvchi roziligi, OAuth, PII siyosati |
+
+**Hali ochiq (boshqa fazalardan):**
+1. 1.3 Security Center UI (sessions/audit-log), 1.4 kredit kalkulyator,
+   1.5 Credit Builder yo'l xaritasi, 3.1 SHAP barcha modellar,
    4.2 Shariah omili score modelida (rule-v2), 6.3 Musharakah/Mudarabah,
-   jonli marketplace/approval (Faza 5 yakunidagi ochiq bandlar).
+   jonli marketplace/approval.

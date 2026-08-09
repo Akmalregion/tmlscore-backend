@@ -78,3 +78,16 @@ def test_no_income_reports_poor_dti_factor():
     factor = next(f for f in result["factors"] if f["key"] == "debt_to_income")
     assert factor["status"] == "poor"
     assert result["debt_to_income_ratio"] is None
+
+
+def test_shariah_candidate_flag_is_informational_only():
+    # Phase 3.3 / Phase 4: the financing-readiness facade reports riba-free
+    # (halal) candidacy as informational only — never an approval, fatwa or
+    # bank decision. The flag is present in both riba-clean and riba-exposed
+    # profiles, with an honest per-language note.
+    clean = _estimate(score=650, monthly_income=D("5000000"))
+    assert clean["is_halal_candidate"] is True
+    assert clean["halal_note"]
+    riba = _estimate(score=650, monthly_income=D("5000000"), riba_exposure=True)
+    assert riba["is_halal_candidate"] is False
+    assert riba["halal_note"]

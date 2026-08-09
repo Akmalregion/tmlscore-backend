@@ -14,7 +14,7 @@ Existing TMLScore (sog'lom, 280 test)
    ↓
 1. Stability + Loans Decision (PATH A) + Net worth + Docs + CSV UI   ✅ (2026-08-08)
    ↓
-2. Financial Profile + TML Financial Score yaxlitlash   🟡 (2.1 ✅ 2.2 ✅, 2.3/2.4 ochiq)
+2. Financial Profile + TML Financial Score yaxlitlash   ✅ (2.1–2.3 bajarildi; 2.4 strategiya)
    ↓
 3. Score Explainability (allaqachon kuchli — to'ldirish)   ✅ (2026-08-08)
    ↓
@@ -46,7 +46,7 @@ etishmaydi:
   rejalamaydi; Financing Readiness faqat ko'rsatkich, halal mahsulotlar Faza 5 da
 - Net worth / to'liq moliyaviy profil — **qo'shildi** (`GET /net-worth`, Phase 1)
 - ~~Shariah-compliance (Murabaha/Ijara oldidan)~~ — **bajarildi** (Faza 5,
-  `app/services/shariah_rules.py` + `GET /api/islamic/shariah-status`)
+  `app/services/shariah_rules.py` + `GET /islamic/shariah-status`)
 
 Shu sababli tartib quyida moslashtirildi.
 
@@ -88,8 +88,8 @@ Maqsad: tarqoq metrikalarni yagona "TML Financial Score" ekotizimiga birlashtiri
 |---|---|---|
 | 2.1 | Financial Profile modeli (income, expenses, DTI, savings rate, net worth, on-time payment, data depth, Islamic factors) | ✅ DONE (2026-08-08): `GET /financial-profile` aggregate endpoint tanlandi — mavjud compute_metrics/net_worth/zakat servislaridan jonli yig'iladi (yangi jadval yo'q), `tests/test_financial_profile_service.py` 13 unit test |
 | 2.2 | TML Score zamonaviy ko'rinishi: 300–850 + composable factorlar + ML yordamchi | ✅ DONE (2026-08-09): rule-v1 asosiy (o'zgartirilmaydi); score view'da ML ikkinchi darajali readout (`POST /ml/predict` → good/attention + confidence, model bo'lmasa karta ko'rinmaydi); "Why this score" Phase 3 explanation re-use qilinadi; quick-links → profil/salomatlik/tavsiyalar |
-| 2.3 | Score tarixida trend + proyeksiya (linear/ML extrapolation) | 🔴 OPEN (keyingi) — credit_scores tarixi bor |
-| 2.4 | Real data manbasi (bank API / SMS / CSV yetarli emas) — hamkorlik strategiyasi | 🟡 STRATEGY ONLY (2026-08-09): bir paragraf strategiya PROJECT_STATUS §20 da; kod yozilmadi |
+| 2.3 | Score tarixida trend + proyeksiya (linear/ML extrapolation) | ✅ DONE (2026-08-09): `chart-history` chiziqli trend + `history-list` delta ro'yxati + `score-trend-note` allaqachon bor edi; proyeksiya — mavjud `GET /recommendations/score-forecast` re-use qilinadi (yangi API yo'q); label: **"taxminiy / illustrative — kafolat emas"** |
+| 2.4 | Real data manbasi (bank API / SMS / CSV yetarli emas) — hamkorlik strategiyasi | 🟡 STRATEGY ONLY (2026-08-09): strategiya PROJECT_STATUS §20.1 da; kod yozilmadi |
 
 ## Faza 3 — Score Explainability va Financial Health (2–3 hafta)
 
@@ -100,7 +100,7 @@ scorecard_points). Qolgani:
 |---|---|---|
 | 3.1 | "Why this score" barcha model tiplari uchun (SHAP yoki permutation-based) | hozir faqat scorecard_lr |
 | 3.2 | Health skor konsolidatsiyasi (credit score + card health + zakat + budget) — "Financial Health" paneli | ✅ DONE (2026-08-08): `GET /financial-health` + "Moliyaviy salomatlik" view — 5 ustun: likvidlik, qarz yuki, tejamkorlik, ball holati, ma'lumot sifati |
-| 3.3 | Financing Readiness indikatori (Approval Odds + affordability + Shariah-ready) | 🟡 PARTIAL: Approval Odds (`/loans/eligibility`) + affordability (`/tools/affordability`) bor; Shariah-ready hali yo'q |
+| 3.3 | Financing Readiness indikatori (Approval Odds + affordability + Shariah-ready) | ✅ DONE (2026-08-09): `/loans/eligibility` yagona facade — score + DTI + daromad + ma'lumot chuqurligi + `is_halal_candidate`/`halal_note` (axborot uchun — fatvo/bank qarori emas); `/tools/affordability` to'lov qobiliyati; UI "Qarzlar" view'ida; tests: bo'sh user + high-debt user |
 
 ### Faza 3 (beta polish, 2026-08-08 — BAJARILDI)
 
@@ -134,9 +134,9 @@ backend + SPA UI bilan yakunlandi** — quyidagi bandlar o'sha ish doirasida baj
 
 | # | Band | Izoh |
 |---|---|---|
-| 4.1 | **Shariah-compliance konsepti**: maqbul/harom operatsiyalarni filtr, `is_halal` bayroq, riba ogohlantirish | ✅ DONE (2026-08-09): `app/services/shariah_rules.py` (classify, riba, haram_spend, compliance_score) + `GET /api/islamic/shariah-status` (score, label, riba_exposure, haram stats); transaksiya/kredit bayroqlari cheklangan — katalog va qaror kartalarida `is_halal` |
+| 4.1 | **Shariah-compliance konsepti**: maqbul/harom operatsiyalarni filtr, `is_halal` bayroq, riba ogohlantirish | ✅ DONE (2026-08-09): `app/services/shariah_rules.py` (classify, riba, haram_spend, compliance_score) + `GET /islamic/shariah-status` (score, label, riba_exposure, haram stats); transaksiya/kredit bayroqlari cheklangan — katalog va qaror kartalarida `is_halal` |
 | 4.2 | Shariah omilini score modeliga qo'shish (halal xulq-atvor bonus/penalty) | 🔴 OPEN (rule-v2): financial profile'da `islamic_factors` readout bor, lekin score modeliga penalty/bonus qo'shilmadi |
-| 4.3 | **Zakat kengaytmasi**: oylik/yllik hisobot, to'langanlikni belgilash, kambag'al ulushini hisoblash, QR/eksport | ✅ DONE (2026-08-09): `ZakatPayment` modeli + `/api/zakat` (record/list/paid/annual_summary) + SPA UI (hisob + yillik jamlama + to'lash) |
+| 4.3 | **Zakat kengaytmasi**: oylik/yllik hisobot, to'langanlikni belgilash, kambag'al ulushini hisoblash, QR/eksport | ✅ DONE (2026-08-09): `ZakatPayment` modeli + `/zakat/records` (POST/GET) + `/zakat/annual` + SPA UI (hisob + yillik jamlama + to'lash) |
 | 4.4 | Halal/Riba-free yorliqlash UI (tranzaksiya, karta, kredit) | ✅ DONE (2026-08-09): "Islomiy moliya" SPA view — halal katalog (draft/active), Murabaha/Ijara "Foizsiz (riba-free)" yorlig'i bilan; tranzaksiya/kartalarda individual yorliq yo'q |
 
 ## Faza 5 — Murabaha (4–6 hafta)
@@ -146,7 +146,7 @@ Shariah moliyalashtirish: "cost + markup, installments, no interest".
 | # | Band | Izoh |
 |---|---|---|
 | 5.1 | Murabaha modeli: `financing_contracts` (cost, markup_pct, installments, schedule, deferred_payment) | ✅ DONE (2026-08-09): yangi `financing_contracts` jadvali (product_type='murabaha', asset_value, markup_pct, installments, advance_payment, installment_amount) + migratsiya |
-| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | 🟡 PARTIAL: quote kalkulyatori (`POST /api/islamic/quotes`) + draft shartnoma (`POST /api/islamic/contracts`) bor; **approval simulyatsiyasi yo'q** (ataylab — bank tasdig'i emas) |
+| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | 🟡 PARTIAL: quote kalkulyatori (`GET /islamic/murabaha/calculator`) + draft shartnoma (`GET/POST /islamic/contracts`) bor; **approval simulyatsiyasi yo'q** (ataylab — bank tasdig'i emas) |
 | 5.3 | Murabaha kalkulyator + UI | ✅ DONE (2026-08-09): SPA'da "Ustama (profit)" — foiz emas; installment jadvali, disclaimers, draft saqlash |
 
 ## Faza 6 — Ijara (4–6 hafta)
@@ -164,11 +164,11 @@ moliyaviy mahsulot emas):
 
 - ✅ `app/services/shariah_rules.py` — classify / riba / haram_spend / compliance_score
   (`tests/test_shariah_rules.py`).
-- ✅ Zakat payments modeli + `/api/zakat` (record / list / paid / annual_summary)
+- ✅ Zakat payments modeli + `/zakat/records` (POST/GET) + `/zakat/annual`
   + `tests/test_islamic_service.py`.
 - ✅ `financing_contracts` modeli + Murabaha/Ijara quote kalkulyatorlari +
-  `POST /api/islamic/contracts` (draft).
-- ✅ `/api/islamic`: shariah-status, halal catalog, quotes, contracts;
+  `GET/POST /islamic/contracts` (draft).
+- ✅ `/islamic`: shariah-status, products, murabaha/ijara calculators, contracts;
   `financial_report`'da islamic bo'lim.
 - ✅ SPA "Islomiy moliya" view: shariah status kartasi, zakat (hisob + yillik + to'lash),
   halal katalog, Murabaha/Ijara kalkulyatorlari ("Ustama (profit)", installment
