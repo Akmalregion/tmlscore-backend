@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -97,7 +98,13 @@ class FinancingContractCreate(BaseModel):
 
 
 class FinancingContractRead(BaseModel):
-    """A stored halal financing contract (planning/education record)."""
+    """A stored halal financing contract (planning/education record).
+
+    ``status`` is one of ``draft | submitted | under_review | approved_sim |
+    rejected | cancelled``. Phase 5 statuses describe an **internal,
+    product-simulated** governance workflow — ``approved_sim`` is never a bank
+    approval, a fatwa or funding.
+    """
 
     id: int
     product_type: str
@@ -115,6 +122,13 @@ class FinancingContractRead(BaseModel):
     remaining_balance: Decimal | None = None
     start_date: date | None = None
     created_at: datetime
+    updated_at: datetime | None = None
+    reviewer_id: int | None = None
+    review_note: str | None = None
+    disclaimer: str = (
+        "Simulyatsiya qilingan ichki ko'rib chiqish — bank qarori, fatvo yoki "
+        "moliyalashtirish emas."
+    )
 
 
 class FinancingContractList(BaseModel):
@@ -122,3 +136,49 @@ class FinancingContractList(BaseModel):
 
     total: int
     items: list[FinancingContractRead] = []
+
+
+class AdminFinancingContractRead(FinancingContractRead):
+    """Admin view of any user's financing contract (owner identity included)."""
+
+    owner_email: str
+    owner_name: str
+
+
+class AdminFinancingContractList(BaseModel):
+    """Paginated list of all financing contracts (admin only)."""
+
+    total: int
+    items: list[AdminFinancingContractRead] = []
+
+
+class FinancingContractTransition(BaseModel):
+    """Admin review decision on a submitted/under-review financing contract.
+
+    ``action`` is one of ``under_review | approved_sim | rejected``.
+    ``note`` is **required** when rejecting a contract and is stored on the
+    contract as ``review_note``. The whole workflow is simulated product
+    governance — it never approves real funding.
+    """
+
+    action: Literal["under_review", "approved_sim", "rejected"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ContractHistoryEntry(BaseModel):
+    """One immutable audit event for a financing contract."""
+
+    id: int
+    action: str
+    user_id: int | None = None
+    from_status: str | None = None
+    to_status: str | None = None
+    note: str | None = None
+    created_at: datetime
+
+
+class ContractHistoryList(BaseModel):
+    """Audit trail (newest first) for one financing contract."""
+
+    total: int
+    items: list[ContractHistoryEntry] = []

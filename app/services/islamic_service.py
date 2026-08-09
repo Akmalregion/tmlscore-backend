@@ -21,8 +21,10 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.audit_log import AuditLog
 from app.models.financing_contract import FinancingContract
 from app.models.user import User
+from app.services.audit_service import record_audit
 from app.services.shariah_rules import (
     compliance_label,
     compliance_score,
@@ -34,6 +36,32 @@ from app.services.zakat_service import zakat_annual_summary
 
 ZERO = Decimal("0")
 IJARA_OWNERSHIP_FEE_PCT = Decimal("0.01")  # 1% final ownership transfer
+
+# --- Phase 5 governance: status machine -----------------------------------
+# Allowed transitions by current status. Statuses are explicit strings so the
+# rules read directly in code and are enforced with a single lookup.
+CONTRACT_TRANSITIONS: dict[str, set[str]] = {
+    "draft": {"submitted", "cancelled"},
+    "submitted": {"under_review", "cancelled"},
+    "under_review": {"approved_sim", "rejected"},
+    "approved_sim": set(),
+    "rejected": set(),
+    "cancelled": set(),
+}
+
+# Action names written to the audit trail for each transition.
+CONTRACT_ACTIONS: dict[tuple[str, str], str] = {
+    ("draft", "submitted"): "contract_submit",
+    ("draft", "cancelled"): "contract_cancel",
+    ("submitted", "cancelled"): "contract_cancel",
+    ("submitted", "under_review"): "contract_under_review",
+    ("under_review", "approved_sim"): "contract_approve_sim",
+    ("under_review", "rejected"): "contract_reject",
+}
+
+CONTRACT_ENTITY_TYPE = "financing_contract"
+
+CONTRACT_STATUSES = tuple(CONTRACT_TRANSITIONS)
 
 
 def _money(value) -> Decimal:
@@ -341,3 +369,204 @@ def list_contracts(
         )
     )
     return items, int(total or 0)
+
+
+# --- Phase 5 governance: transitions + audit ---------------------------------
+
+
+class ContractTransitionError(ValueError):
+    """Raised when a status transition is not allowed by the state machine."""
+
+
+def get_contract(db: Session, contract_id: int) -> FinancingContract | None:
+    """Return one contract by id (None when it does not exist)."""
+    return db.get(FinancingContract, contract_id)
+
+
+def _ensure_owner(contract: FinancingContract, user: User) -> None:
+    """Guard: user actions are only allowed on the user's own contracts."""
+    if contract.user_id != user.id:
+        raise PermissionError("Not the owner of this contract")
+
+
+def contract_to_dict(c: FinancingContract) -> dict:
+    """Serialize a contract for FinancingContractRead."""
+    return {
+        "id": c.id,
+        "product_type": c.product_type,
+        "status": c.status,
+        "asset_name": c.asset_name,
+        "asset_value": c.asset_value,
+        "markup_pct": c.markup_pct,
+        "markup_amount": c.markup_amount,
+        "total_amount": c.total_amount,
+        "installments": c.installments,
+        "installment_amount": c.installment_amount,
+        "rental_monthly": c.rental_monthly,
+        "lease_term_months": c.lease_term_months,
+        "advance_payment": c.advance_payment,
+        "remaining_balance": c.remaining_balance,
+        "start_date": c.start_date,
+        "created_at": c.created_at,
+        "updated_at": c.updated_at,
+        "reviewer_id": c.reviewer_id,
+        "review_note": c.review_note,
+    }
+
+
+def _transition_contract(
+    db: Session,
+    contract: FinancingContract,
+    *,
+    actor: User,
+    to_status: str,
+    action: str,
+    note: str | None = None,
+    is_review: bool = False,
+) -> FinancingContract:
+    """Validate + apply one status transition and append the audit row.
+
+    Every transition writes an immutable ``audit_logs`` row
+    (entity_type='financing_contract') with contract_id, from_status, to_status
+    and the optional note, so the workflow always answers "who did what, when".
+    """
+    if contract.status not in CONTRACT_TRANSITIONS:
+        raise ContractTransitionError(f"Unknown contract status: {contract.status!r}")
+    allowed = CONTRACT_TRANSITIONS[contract.status]
+    if to_status not in allowed:
+        raise ContractTransitionError(
+            f"Illegal transition: {contract.status!r} -> {to_status!r}"
+        )
+    from_status = contract.status
+    contract.status = to_status
+    if is_review:
+        contract.reviewer_id = actor.id
+        contract.review_note = note
+    # updated_at is refreshed by the ORM (onupdate=func.now()).
+    db.add(contract)
+    db.commit()
+    db.refresh(contract)
+    record_audit(
+        db,
+        action,
+        user_id=actor.id,
+        entity_type=CONTRACT_ENTITY_TYPE,
+        entity_id=contract.id,
+        details={
+            "contract_id": contract.id,
+            "from_status": from_status,
+            "to_status": to_status,
+            "note": note,
+        },
+    )
+    return contract
+
+def submit_contract(
+    db: Session, contract: FinancingContract, user: User
+) -> FinancingContract:
+    """User submits their own draft for internal review (draft -> submitted)."""
+    _ensure_owner(contract, user)
+    return _transition_contract(
+        db,
+        contract,
+        actor=user,
+        to_status="submitted",
+        action=CONTRACT_ACTIONS[("draft", "submitted")],
+    )
+
+
+def cancel_contract(
+    db: Session, contract: FinancingContract, user: User
+) -> FinancingContract:
+    """User cancels their own draft/submitted contract (-> cancelled)."""
+    _ensure_owner(contract, user)
+    if contract.status not in ("draft", "submitted"):
+        raise ContractTransitionError(
+            "Only draft/submitted contracts can be cancelled "
+            f"(current status: {contract.status!r})"
+        )
+    return _transition_contract(
+        db,
+        contract,
+        actor=user,
+        to_status="cancelled",
+        action=CONTRACT_ACTIONS[(contract.status, "cancelled")],
+    )
+
+
+def admin_transition_contract(
+    db: Session,
+    contract: FinancingContract,
+    reviewer: User,
+    action: str,
+    note: str | None = None,
+) -> FinancingContract:
+    """Admin review decision: under_review | approved_sim | rejected.
+
+    Only an admin may drive the review; ``rejected`` requires a note. The whole
+    workflow is simulated product governance — it never approves real funding.
+    """
+    if reviewer.role != "admin":
+        raise PermissionError("Only admins can review financing contracts")
+    targets = {
+        "under_review": ("submitted", "under_review"),
+        "approved_sim": ("under_review", "approved_sim"),
+        "rejected": ("under_review", "rejected"),
+    }
+    if action not in targets:
+        raise ContractTransitionError(f"Unknown admin action: {action!r}")
+    from_required, to_status = targets[action]
+    if contract.status != from_required:
+        raise ContractTransitionError(
+            f"{action} requires status {from_required!r} "
+            f"(current status: {contract.status!r})"
+        )
+    if action == "rejected" and not (note or "").strip():
+        raise ContractTransitionError("Rejection requires a review note")
+    return _transition_contract(
+        db,
+        contract,
+        actor=reviewer,
+        to_status=to_status,
+        action=CONTRACT_ACTIONS[(from_required, to_status)],
+        note=note,
+        is_review=True,
+    )
+
+
+def list_contract_history(db: Session, contract_id: int) -> list[AuditLog]:
+    """Return the immutable audit trail for one contract (newest first)."""
+    return list(
+        db.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == CONTRACT_ENTITY_TYPE,
+                AuditLog.entity_id == contract_id,
+            )
+            .order_by(AuditLog.id.desc())
+        )
+    )
+
+
+def list_all_contracts(
+    db: Session,
+    status: str | None = None,
+    skip: int = 0,
+    limit: int = 50,
+) -> tuple[list[FinancingContract], int]:
+    """Return (contracts, total) across all users — the admin review queue."""
+    count_stmt = select(func.count()).select_from(FinancingContract)
+    query = select(FinancingContract)
+    if status:
+        if status not in CONTRACT_STATUSES:
+            raise ContractTransitionError(f"Unknown contract status: {status!r}")
+        count_stmt = count_stmt.where(FinancingContract.status == status)
+        query = query.where(FinancingContract.status == status)
+    total = db.scalar(count_stmt)
+    items = list(
+        db.scalars(
+            query.order_by(FinancingContract.id.desc()).offset(skip).limit(limit)
+        )
+    )
+    return items, int(total or 0)
+

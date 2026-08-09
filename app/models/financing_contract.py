@@ -5,12 +5,26 @@ compliant financing contracts: Murabaha (cost-plus, disclosed markup, fixed
 installments) and Ijara (lease-to-own with rental + final ownership transfer).
 Contracts are recorded for planning/education purposes — the platform does not
 execute real money transfers.
+
+Phase 5 (Governance workflow) extends the table with a status machine
+(draft → submitted → under_review → approved_sim | rejected, plus cancelled)
+and an internal audit trail. ``approved_sim`` is a **product-simulated**
+decision only — it is never a bank approval, a fatwa or funding.
 """
 
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String, TIMESTAMP
+from sqlalchemy import (
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    TIMESTAMP,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -28,8 +42,8 @@ class FinancingContract(Base):
     )
     # murabaha | ijara
     product_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    # draft | active | completed | cancelled
-    status: Mapped[str] = mapped_column(String(20), default="draft")
+    # draft | submitted | under_review | approved_sim | rejected | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     asset_name: Mapped[str] = mapped_column(String(200))
     asset_value: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
 
@@ -56,5 +70,21 @@ class FinancingContract(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now()
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
-    user = relationship("User", back_populates="financing_contracts")
+    # --- Phase 5 governance ---
+    # The admin who last transitioned the contract (under_review / approved_sim /
+    # rejected). NULL while the contract is still a user-owned draft.
+    reviewer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Mandatory for "rejected", optional otherwise. Always an internal review
+    # note — never a Shariah ruling.
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    user = relationship(
+        "User", foreign_keys=[user_id], back_populates="financing_contracts"
+    )
+    reviewer = relationship("User", foreign_keys=[reviewer_id])

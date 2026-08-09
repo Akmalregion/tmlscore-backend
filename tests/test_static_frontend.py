@@ -235,3 +235,37 @@ def test_static_js_score_forecast_has_disclaimer():
     assert "taxminiy" in js.text
     assert "kafolat emas" in js.text
 
+
+def test_spa_has_contract_governance_banner_and_filter():
+    # Phase 5: the contracts card shows the simulated-governance banner and the
+    # admin status filter; the disclaimers must never suggest real funding.
+    resp = client.get("/")
+    assert 'id="governance-banner"' in resp.text
+    assert 'id="contracts-admin-filter"' in resp.text
+    assert "bank qarori" in resp.text
+    assert "fatvo" in resp.text
+    assert "moliyalashtirish (funding) emas" in resp.text
+    assert "Tasdiqlangan (sim)" in resp.text
+    assert "Rad etilgan" in resp.text
+
+
+def test_static_js_has_governance_actions_and_status_labels():
+    # Phase 5: JS hooks for the status machine + admin review + audit history.
+    js = client.get("/static/js/app.js")
+    assert "CONTRACT_STATUS_META" in js.text
+    assert "function renderIslamicContractRow" in js.text
+    assert "async function submitContract" in js.text
+    assert "async function cancelContract" in js.text
+    assert "async function adminTransitionContract" in js.text
+    assert "async function loadContractHistory" in js.text
+    assert "/islamic/admin/contracts" in js.text
+    assert "/islamic/contracts/${id}/submit" in js.text
+    assert "/islamic/contracts/${id}/cancel" in js.text
+    assert "/islamic/admin/contracts/${id}/transition" in js.text
+    assert "data-contract-admin" in js.text
+    assert "data-contract-history" in js.text
+    assert "approved_sim" in js.text
+    assert "under_review" in js.text
+    # Rejection requires a note in the UI too.
+    assert "Rad etish uchun izoh majburiy" in js.text
+

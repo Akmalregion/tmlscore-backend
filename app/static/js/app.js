@@ -2220,6 +2220,19 @@ function init() {
   if (btnIjaraSave) btnIjaraSave.addEventListener('click', saveIjaraDraft);
   const islamicZakatForm = $('#islamic-zakat-form');
   if (islamicZakatForm) islamicZakatForm.addEventListener('submit', submitZakatPayment);
+  const contractsAdminFilter = $('#contracts-admin-filter');
+  if (contractsAdminFilter) contractsAdminFilter.addEventListener('change', loadIslamicContracts);
+  /* Phase 5 governance: delegated clicks for dynamically rendered contract rows. */
+  document.addEventListener('click', (e) => {
+    const submitBtn = e.target.closest('[data-contract-submit]');
+    if (submitBtn) { submitContract(Number(submitBtn.dataset.contractSubmit)); return; }
+    const cancelBtn = e.target.closest('[data-contract-cancel]');
+    if (cancelBtn) { cancelContract(Number(cancelBtn.dataset.contractCancel)); return; }
+    const adminBtn = e.target.closest('[data-contract-admin]');
+    if (adminBtn) { adminTransitionContract(Number(adminBtn.dataset.contractId), adminBtn.dataset.contractAdmin); return; }
+    const histBtn = e.target.closest('[data-contract-history]');
+    if (histBtn) { loadContractHistory(Number(histBtn.dataset.contractHistory)); return; }
+  });
 
   /* Debts: create modal + filters */
   const btnAddDebt = $('#btn-add-debt');
@@ -3221,35 +3234,145 @@ async function saveIjaraDraft() {
   }
 }
 
+const CONTRACT_STATUS_META = {
+  draft: { label: 'Draft', cls: 'pill' },
+  submitted: { label: 'Taqdim etilgan', cls: 'pill-warn' },
+  under_review: { label: "Ko'rib chiqilmoqda", cls: 'pill-warn' },
+  approved_sim: { label: 'Tasdiqlandi (sim)', cls: 'pill-ok' },
+  rejected: { label: 'Rad etildi', cls: 'pill-bad' },
+  cancelled: { label: 'Bekor qilindi', cls: 'pill' },
+};
+
+function contractStatusMeta(status) {
+  return CONTRACT_STATUS_META[status] || { label: status, cls: 'pill' };
+}
+
+function renderIslamicContractRow(c, isAdmin) {
+  const isMura = c.product_type === 'murabaha';
+  const meta = isMura
+    ? c.installments + ' oy · oyiga ' + fmtMoney(c.installment_amount)
+    : c.lease_term_months + ' oy · ijara ' + fmtMoney(c.rental_monthly);
+  const status = contractStatusMeta(c.status);
+  const owner = isAdmin ? ` · ${esc(c.owner_email)}` : '';
+  let actions = '';
+  if (!isAdmin) {
+    if (c.status === 'draft') {
+      actions = `
+        <button class="btn btn-primary btn-sm" data-contract-submit="${c.id}" type="button">Taqdim etish</button>
+        <button class="btn btn-outline btn-sm" data-contract-cancel="${c.id}" type="button">Bekor qilish</button>`;
+    } else if (c.status === 'submitted') {
+      actions = `<button class="btn btn-outline btn-sm" data-contract-cancel="${c.id}" type="button">Bekor qilish</button>`;
+    }
+  } else if (c.status === 'submitted') {
+    actions = `<button class="btn btn-outline btn-sm" data-contract-admin="under_review" data-contract-id="${c.id}" type="button">Ko'rib chiqish</button>`;
+  } else if (c.status === 'under_review') {
+    actions = `
+      <button class="btn btn-outline btn-sm" data-contract-admin="approved_sim" data-contract-id="${c.id}" type="button">Tasdiqlash (sim)</button>
+      <button class="btn btn-outline btn-sm" data-contract-admin="rejected" data-contract-id="${c.id}" type="button">Rad etish</button>`;
+  }
+  const reviewNote = c.review_note
+    ? `<div class="mini-row" style="padding-left:12px"><span>Ko'rib chiqish izohi:</span><b style="font-weight:500;color:var(--muted)">${esc(c.review_note)}</b></div>`
+    : '';
+  return `
+    <div class="islamic-contract">
+      <div class="mini-row">
+        <span>#${c.id} · <b>${esc(c.asset_name)}</b> <span class="pill ${status.cls}">${status.label}</span>${owner}</span>
+        <b>${fmtMoney(c.total_amount != null ? c.total_amount : c.asset_value)}</b>
+      </div>
+      <div class="mini-row" style="padding-left:12px">
+        <span class="mr-s">${isMura ? 'Murabaha' : 'Ijara'} · ${meta} · qoldiq ${fmtMoney(c.remaining_balance)}</span>
+      </div>
+      ${reviewNote}
+      <div class="contract-actions">
+        ${actions}
+        <button class="btn btn-outline btn-sm" data-contract-history="${c.id}" type="button">Tarix</button>
+      </div>
+      <div id="contract-history-${c.id}" class="contract-history hidden"></div>
+    </div>`;
+}
+
 async function loadIslamicContracts() {
   const box = $('#islamic-contracts');
   if (!box) return;
+  const isAdmin = !!(CURRENT_USER && CURRENT_USER.role === 'admin');
+  const filter = $('#contracts-admin-filter');
+  if (filter) filter.classList.toggle('hidden', !isAdmin);
+  const url = isAdmin
+    ? '/islamic/admin/contracts' + (filter && filter.value ? '?status=' + encodeURIComponent(filter.value) : '')
+    : '/islamic/contracts';
   try {
-    const r = await API.get('/islamic/contracts');
+    const r = await API.get(url);
     if (!r.items.length) {
       box.innerHTML = '<div class="empty-state">Hozircha shartnoma loyihasi yo\'q. Kalkulyatorda hisoblab, «Loyiha sifatida saqlash» tugmasini bosing.</div>';
       return;
     }
-    box.innerHTML = r.items.map((c) => {
-      const isMura = c.product_type === 'murabaha';
-      const meta = isMura
-        ? c.installments + ' oy · oyiga ' + fmtMoney(c.installment_amount)
-        : c.lease_term_months + ' oy · ijara ' + fmtMoney(c.rental_monthly);
-      return `
-        <div class="islamic-contract">
-          <div class="mini-row">
-            <span>#${c.id} · <b>${esc(c.asset_name)}</b> <span class="pill">${esc(c.status)}</span></span>
-            <b>${fmtMoney(c.total_amount != null ? c.total_amount : c.asset_value)}</b>
-          </div>
-          <div class="mini-row" style="padding-left:12px">
-            <span class="mr-s">${isMura ? 'Murabaha' : 'Ijara'} · ${meta} · qoldiq ${fmtMoney(c.remaining_balance)}</span>
-          </div>
-        </div>`;
-    }).join('');
+    box.innerHTML = r.items.map((c) => renderIslamicContractRow(c, isAdmin)).join('');
   } catch (err) {
     box.innerHTML = '<div class="empty-state">Shartnomalar yuklanmadi.</div>';
   }
 }
+
+async function submitContract(id) {
+  if (!confirm('Shartnomani ichki ko\'rib chiqishga taqdim etishni tasdiqlaysizmi?')) return;
+  try {
+    await API.post(`/islamic/contracts/${id}/submit`);
+    toast('Shartnoma taqdim etildi ✅', 'success');
+    await loadIslamicContracts();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function cancelContract(id) {
+  if (!confirm('Shartnomani bekor qilishni tasdiqlaysizmi?')) return;
+  try {
+    await API.post(`/islamic/contracts/${id}/cancel`);
+    toast('Shartnoma bekor qilindi', 'success');
+    await loadIslamicContracts();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function adminTransitionContract(id, action) {
+  const labels = { under_review: "Ko'rib chiqish", approved_sim: 'Tasdiqlash (sim)', rejected: 'Rad etish' };
+  let note = null;
+  if (action === 'rejected') {
+    note = prompt('Rad etish sababini kiriting (majburiy):');
+    if (note === null) return;
+    if (!note.trim()) { toast('Rad etish uchun izoh majburiy', 'error'); return; }
+  } else if (!confirm(`${labels[action]} amalini tasdiqlaysizmi? (Simulyatsiya — bank qarori emas)`)) {
+    return;
+  }
+  try {
+    await API.post(`/islamic/admin/contracts/${id}/transition`, { action, note });
+    toast(`${labels[action]} bajarildi ✅`, 'success');
+    await loadIslamicContracts();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function loadContractHistory(id) {
+  const panel = $('#contract-history-' + id);
+  if (!panel) return;
+  if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  panel.innerHTML = '<div class="ai-placeholder">Yuklanmoqda...</div>';
+  try {
+    const r = await API.get(`/islamic/contracts/${id}/history`);
+    panel.innerHTML = r.items.length
+      ? r.items.map((e) => `
+          <div class="mini-row" style="padding-left:12px">
+            <span>${esc(e.action)}</span>
+            <b style="font-weight:500">${esc(e.from_status || '—')} → ${esc(e.to_status || '—')}${e.note ? ' · ' + esc(e.note) : ''}</b>
+          </div>`).join('')
+      : '<div class="empty-state">Audit tarixi bo\'sh.</div>';
+  } catch (err) {
+    panel.innerHTML = '<div class="empty-state">Tarix yuklanmadi: ' + esc(err.message) + '</div>';
+  }
+}
+
 
 document.addEventListener('DOMContentLoaded', () => {
   applyTheme(THEME_LS.get());

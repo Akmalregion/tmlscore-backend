@@ -5,6 +5,7 @@
 > Faza 3 (Deep Explainability + Financial Health + Beta Polish) yakuni bilan yangilangan.
 > Faza 2.1 (Financial Profile aggregate) va Faza 2.2 (Score UX + Profile UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Faza 5 (Islamic Finance Foundation — backend + SPA UI) yakuni bilan yangilangan. Sana: 2026-08-09.
+> Phase 5 (Governance workflow — status machine + audit trail) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -242,6 +243,7 @@ ishlatiladi (duplikat yo'q).
 | Halal mahsulotlar katalogi | ✅ IMPLEMENTED | `GET /islamic/products` — halal aktivlar (draft/active); SPA'da ro'yxat + status pillalari |
 | Murabaha (cost + ustama, foizsiz) | ✅ IMPLEMENTED (illustrative) | quote kalkulyatori (`GET /islamic/murabaha/calculator`) + draft shartnoma (`GET/POST /islamic/contracts`); SPA'da "Ustama (profit)" — foiz emas |
 | Ijara (rent-to-own) | ✅ IMPLEMENTED (illustrative) | quote (`GET /islamic/ijara/calculator`) + draft shartnoma; SPA'da ijara jadvali; **buyout (iqtina') hali yo'q** |
+| Governance workflow (ichki review) | ✅ IMPLEMENTED (simulyatsiya) | status machine `draft → submitted → under_review → approved_sim \| rejected` (+ `cancelled`); user submit/cancel (o'z shartnomasi), admin review queue + transition (reject izohi majburiy); har o'tishda immutable `audit_logs`; `approved_sim` faqat **simulyatsiya** — bank/fatvo/funding emas |
 | Musharakah / Mudarabah | ❌ MISSING | Faza 6.3 ochiq — hali yozilmagan |
 | Sukuk / purification | ❌ MISSING | Keyingi bosqich |
 | Halal/Riba-free yorliqlash (tranzaksiya/karta) | ⚠️ Cheklangan | Katalog va qaror kartalarida `is_halal` ko'rinadi; tranzaksiya/kartalarda individual yorliq yo'q |
@@ -290,9 +292,9 @@ recommendations, ml, profile + auth view.
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
-- **Total: 427** | **Passed: 427** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
-- Vaqt: ~170 soniya (0:02:49) — Pre-Phase-5 yakuni, 2026-08-09
-- 20 unit test fayli + 10 integration test fayli
+- **Total: 451** | **Passed: 451** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~137 soniya (0:02:17) — Phase 5 (Governance workflow) yakuni, 2026-08-09
+- 21 unit test fayli + 11 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
   score alerts, recommendation engine, ML (features, metrics, selection, woe,
   scorecard, artifact paths), budget, card, debt, savings, loan, export, sms,
@@ -301,6 +303,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
   integration testlari
 - Faza 5 qo'shimchasi: 420 → **425 passed** (+5 static frontend testi)
 - Pre-Phase-5 yopilish (2026-08-09): 425 → **427 passed** (+1 static forecast disclaimer, +1 shariah-candidate loan service)
+- Phase 5 (Governance workflow, 2026-08-09): 427 → **451 passed** (+16 unit `test_contract_governance.py`, +6 integration `test_islamic_governance_module.py`, +2 static frontend)
 - Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
 - 252 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
   deprecation) — jiddiy emas
@@ -480,6 +483,21 @@ readout. Financial Profile endi SPA'da to'liq view'ga ega.
 |---|---|---|
 | 2.3 Score trend + proyeksiya | ✅ DONE | UI'da allaqachon `chart-history` chiziqli trend (sana + ball), `history-list` har bir o'lchovda oldingisiga nisbatan delta, `score-trend-note` trend izohi; proyeksiya — mavjud `GET /recommendations/score-forecast` re-use qilinadi (yangi API yozilmadi); label: **"taxminiy / illustrative — aniq kafolat emas"**; uydirma faktor-sabablar yo'q |
 | 2.4 Real data manbasi | 📄 STRATEGY ONLY | Kod YO'Q — strategiya hujjatlashtirildi: hozir CSV/SMS/manual; kelajakda bank API / open-banking / TPS (kredit byuro) hamkorligi orqali tranzaksiya manbaini kengaytirish; soft-pull skoring Faza 8 B2B API ga tayyorgarlik. Xavflar: foydalanuvchi roziligi, OAuth, PII siyosati |
+
+### 20.2 Phase 5 — Governance workflow (2026-08-09)
+
+Ichki (simulyatsiya qilingan) ko'rib chiqish jarayoni — **bank qarori, fatvo yoki
+moliyalashtirish EMAS**. PATH A buzilmadi, marketplace/money movement boshlamadi.
+
+| Band | Holat | Natija |
+|---|---|---|
+| Status machine | ✅ DONE | `draft → submitted → under_review → approved_sim \| rejected` (+ `cancelled` faqat draft/submitted'dan). `CONTRACT_TRANSITIONS` `app/services/islamic_service.py`'da yagona manba; noqonuniy o'tish 400. `updated_at`, `reviewer_id`, `review_note` — migratsiya `a7b8c9d0e1f2` |
+| API | ✅ DONE | User: `GET /islamic/contracts/{id}`, `POST .../submit`, `POST .../cancel`, `GET .../history` (faqat o'z shartnomasi; begona → 404). Admin: `GET /islamic/admin/contracts?status=` (review queue), `POST /islamic/admin/contracts/{id}/transition` (`under_review \| approved_sim \| rejected`; reject izohi majburiy → aks holda 400). RBAC `require_roles("admin")`; disclaimer `FinancingContractRead.disclaimer` + docstring |
+| Audit | ✅ DONE | Har o'tishda immutable `audit_logs` yozuvi: `entity_type='financing_contract'`, action `contract_submit/cancel/under_review/approve_sim/reject`, details `{contract_id, from_status, to_status, note}`; `GET .../history` yangidan eskiga. Mavjud audit log re-used — yangi jadval yozilmadi |
+| UI | ✅ DONE | SPA: `#governance-banner` (\"bank qarori, fatvo yoki moliyalashtirish (funding) emas\"), status pill'lari (`pill/pill-warn/pill-ok/pill-bad`), rolga qarab tugmalar (user: submit/cancel; admin: review queue + approve/reject), reject uchun prompt (izoh majburiy), har shartnomada \"Tarix\" paneli, admin status filtri |
+| Tests | ✅ DONE | 427 → **451 passed / 0 failed** (to'liq `pytest -q`, jonli PG bilan): +16 unit `tests/test_contract_governance.py` (legal/illegal o'tishlar, RBAC, ownership, reject-notesiz fail, audit yozuvlari), +6 integration `tests/integration/test_islamic_governance_module.py` (user journey, admin review, isolation, reject-notesiz 400, audit), +2 static frontend (banner/filter DOM + JS hook'lar) |
+| Docs | ✅ DONE | ROADMAP (5.2→DONE, 5.4 governance, yo'nalish xaritasi, test soni), `docs/islamic-finance-foundation.md` (governance states diagram + limitations), README (yangi endpoint qatorlari) |
+| Limitat. | — | `approved_sim` faqat mahsulot simulyatsiyasi; bank approval, fatvo, funding, disbursement, escrow YO'Q; rejected/cancelled terminal (qayta submit yo'q); is_halal tag'lari faqat axborot |
 
 **Hali ochiq (boshqa fazalardan):**
 1. 1.3 Security Center UI (sessions/audit-log), 1.4 kredit kalkulyator,

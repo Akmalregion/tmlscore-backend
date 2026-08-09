@@ -28,15 +28,17 @@ Existing TMLScore (sog'lom, 280 test)
    ↓
 8. Ijara   ✅ (2026-08-09 — illustrative quotes + draft shartnoma, Faza 5 ichida)
    ↓
-9. AI Financial Copilot   🔴 keyingi (avval governance workflow + closed beta)
+9. Governance workflow (ichki ko'rib chiqish)   ✅ (2026-08-09 — status machine + audit trail)
    ↓
-10. Financing Marketplace
+10. AI Financial Copilot   🔴 keyingi (avval closed beta)
    ↓
-11. TML Financial Passport
+11. Financing Marketplace
    ↓
-12. B2B API
+12. TML Financial Passport
    ↓
-13. Future Investment Intelligence
+13. B2B API
+   ↓
+14. Future Investment Intelligence
 ```
 
 Audit shuni ko'rsatdiki, original tartibdagi ba'zi bog'liqliklar allaqachon
@@ -146,8 +148,9 @@ Shariah moliyalashtirish: "cost + markup, installments, no interest".
 | # | Band | Izoh |
 |---|---|---|
 | 5.1 | Murabaha modeli: `financing_contracts` (cost, markup_pct, installments, schedule, deferred_payment) | ✅ DONE (2026-08-09): yangi `financing_contracts` jadvali (product_type='murabaha', asset_value, markup_pct, installments, advance_payment, installment_amount) + migratsiya |
-| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | 🟡 PARTIAL: quote kalkulyatori (`GET /islamic/murabaha/calculator`) + draft shartnoma (`GET/POST /islamic/contracts`) bor; **approval simulyatsiyasi yo'q** (ataylab — bank tasdig'i emas) |
+| 5.2 | Murabaha API: request, approval simulyatsiyasi, installment schedule, remaining | ✅ DONE (2026-08-09): quote kalkulyatori + draft shartnoma + **governance workflow** (submit → under_review → approved_sim | rejected) — `approved_sim` ataylab **simulyatsiya** (bank tasdig'i/fatvo/funding emas); installment schedule + remaining bor |
 | 5.3 | Murabaha kalkulyator + UI | ✅ DONE (2026-08-09): SPA'da "Ustama (profit)" — foiz emas; installment jadvali, disclaimers, draft saqlash |
+| 5.4 | **Governance workflow** (ichki ko'rib chiqish + audit trail) | ✅ DONE (2026-08-09): status machine `draft → submitted → under_review → approved_sim | rejected` (+ `cancelled`); user: submit/cancel (faqat o'z draft/submitted); admin: review queue + transition (reject **izohi majburiy**); har o'tishda immutable `audit_logs` yozuvi; ownership-scoped; `approved_sim` — faqat **simulyatsiya** (bank qarori/fatvo/funding EMAS) |
 
 ## Faza 6 — Ijara (4–6 hafta)
 
@@ -168,6 +171,16 @@ moliyaviy mahsulot emas):
   + `tests/test_islamic_service.py`.
 - ✅ `financing_contracts` modeli + Murabaha/Ijara quote kalkulyatorlari +
   `GET/POST /islamic/contracts` (draft).
+- ✅ **Governance workflow (Phase 5)**: status machine
+  `draft → submitted → under_review → approved_sim | rejected` (+ `cancelled`);
+  user submit/cancel faqat o'z shartnomasida; admin review queue
+  (`GET /islamic/admin/contracts`, status filtri) + transition
+  (`POST /islamic/admin/contracts/{id}/transition`, reject **izohi majburiy**);
+  `GET /islamic/contracts/{id}/history` — immutable audit trail (har o'tishda
+  `audit_logs` yozuvi: contract_id, from_status, to_status, note);
+  `reviewer_id` + `review_note` + `updated_at` migratsiyada; SPA: banner
+  \"simulyatsiya — bank qarori/fatvo/funding emas\", status pill'lari,
+  rolga qarab tugmalar, tarix paneli.
 - ✅ `/islamic`: shariah-status, products, murabaha/ijara calculators, contracts;
   `financial_report`'da islamic bo'lim.
 - ✅ SPA "Islomiy moliya" view: shariah status kartasi, zakat (hisob + yillik + to'lash),
@@ -175,8 +188,8 @@ moliyaviy mahsulot emas):
   jadvali), shartnoma loyihalari ro'yxati; `fp-islamic` kartadan quick-link.
 - ✅ Disclaimers: har kalkulyatorda "ta'limiy / bank tasdig'i (approval) emas /
   taklif (offer) emas / tasdiqlangan kredit emas".
-- ✅ Testlar: 420 → **425 passed** (+5 static frontend: view id'lari, nav, murabaha
-  "profit" yorlig'i, disclaimers, quick-link).
+- ✅ Testlar: 420 → **451 passed** (+31: governance unit 16, integration 6,
+  static frontend 2, pre-jami +7 ilgari 427).
 - ⚠️ Cheklovlar: real marketplace, disbursement, escrow, bank approval YO'Q;
   Musharakah/Mudarabah va Ijara buyout ochiq.
 

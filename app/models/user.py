@@ -89,5 +89,8 @@ class User(Base):
         "ZakatPayment", back_populates="user", cascade="all, delete-orphan"
     )
     financing_contracts = relationship(
-        "FinancingContract", back_populates="user", cascade="all, delete-orphan"
+        "FinancingContract",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="FinancingContract.user_id",
     )

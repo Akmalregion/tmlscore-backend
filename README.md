@@ -360,6 +360,11 @@ pytest tests -v
 | GET    | `/islamic/ijara/calculator`   | Ijara (rent-to-own) quote |
 | GET    | `/islamic/contracts`     | My planning-only financing contracts |
 | POST   | `/islamic/contracts`     | Save a planning-only draft contract |
+| POST   | `/islamic/contracts/{id}/submit` | Submit my draft for internal (simulated) review |
+| POST   | `/islamic/contracts/{id}/cancel` | Cancel my draft/submitted contract |
+| GET    | `/islamic/contracts/{id}/history` | Immutable audit trail for one of my contracts |
+| GET    | `/islamic/admin/contracts`         | Admin review queue (optional `?status=` filter) |
+| POST   | `/islamic/admin/contracts/{id}/transition` | Admin review decision: `under_review \| approved_sim \| rejected` (note required on reject; `approved_sim` is simulated only) |
 | GET    | `/loans/eligibility`     | Financing readiness / Approval Odds (read-only, no loan CRUD; reports `is_halal_candidate` informational flag) |
 | GET    | `/net-worth`             | My assets, liabilities and net worth          |
 | GET    | `/exports/transactions.csv` | Download my transactions as CSV (BOM)      |
@@ -405,9 +410,12 @@ versioning) ✅, Step 10 (Cards module — Mening kartalarim: card linking,
 security actions, AI card-health score + insights) ✅, Phase 4/5 (Islamic
 Finance Foundation — Zakat payments + annual summary, Shariah-compliance
 status, halal product catalogue, Murabaha / Ijara **illustrative** calculators
-with draft contracts, SPA "Islomiy moliya" view) ✅ and the Pre-Phase-5 close
+with draft contracts, SPA "Islomiy moliya" view) ✅, the Pre-Phase-5 close
 (score history trend + illustrative forecast, data-source strategy note) ✅
-complete. Full test suite passing (**427 tests**); quick-start demo + seed
+and Phase 5 (Governance workflow — internal simulated review: status machine
+draft → submitted → under_review → approved_sim | rejected + cancelled, admin
+review queue, immutable audit trail, reject note required) ✅
+complete. Full test suite passing (**451 tests**); quick-start demo + seed
 scripts added, Docker image pinned to the tested Python 3.13 runtime.
 
 ### Phase 3 — beta polish (2026-08-08)
@@ -435,6 +443,11 @@ scripts added, Docker image pinned to the tested Python 3.13 runtime.
 > an educational halal product catalogue, and **illustrative** Murabaha (cost +
 > disclosed profit in fixed installments) and Ijara (rent-to-own) calculators with
 > planning-only draft contracts — all exposed in the "Islomiy moliya" SPA view.
+> Phase 5 adds an **internal governance workflow** over those drafts: a simulated
+> status machine (draft → submitted → under_review → approved_sim | rejected,
+> plus cancelled), an admin review queue and an immutable audit trail
+> (`GET /islamic/contracts/{id}/history`). `approved_sim` is a **product-simulated
+> decision only** — never a bank decision, fatwa or funding.
 > Every calculator is explicitly labelled educational: **not** an approval, offer,
 > fatwa or bank decision; there is no disbursement, escrow or marketplace.
 > Conventional interest-bearing products remain locked (**PATH A**): the legacy

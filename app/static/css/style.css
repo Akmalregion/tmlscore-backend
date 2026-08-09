@@ -1239,4 +1239,9 @@ html[data-theme='light'] .ml-secondary-inner { background: rgba(139,92,246,0.08)
 .islamic-table td:first-child, .islamic-table th:first-child { text-align: left; color: var(--muted); }
 .islamic-contract { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.02); }
 .islamic-contract + .islamic-contract { margin-top: 8px; }
+.governance-banner { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--text); background: rgba(251,191,36,0.10); border: 1px solid rgba(251,191,36,0.35); }
+.contracts-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.contracts-toolbar select { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-soft); color: var(--text); font-size: 13px; }
+.contract-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-left: 12px; }
+.contract-history { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px dashed var(--border); font-size: 12.5px; }
 
