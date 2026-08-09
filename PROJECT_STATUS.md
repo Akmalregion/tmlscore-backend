@@ -3,6 +3,7 @@
 > Audit natijalari — Faza 0 (Complete Project Audit). Sana: 2026-08-08.
 > Faza 1 (STABILITY + LOANS DECISION + DOCS + CSV UI) yakuni bilan yangilangan.
 > Faza 3 (Deep Explainability + Financial Health + Beta Polish) yakuni bilan yangilangan.
+> Faza 2.1 (Financial Profile aggregate) va Faza 2.2 (Score UX + Profile UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -16,15 +17,16 @@ pipeline (LightGBM/XGBoost/CatBoost/sklearn/scorecard), tranzaksiya moduli,
 CSV/SMS import, dashboard, kartalar, byudjetlar, qarzlar, jamg'arma maqsadlari,
 Approval Odds, eksport va Zakat kalkulyatori mavjud.
 
-**Yakuniy holat: HEALTHY.** 343 ta testning barchasi o'tadi (Faza 0: 280,
-Faza 1: +19, Faza 3: +24), DB migratsiyalar
+**Yakuniy holat: HEALTHY.** Test soni Faza 2.2 yakunida aniq raqam bilan
+yangilangan (pastdagi bo'limga qarang), DB migratsiyalar
 head holatda, Redis va PostgreSQL ishlayapti, jonli DB'da real ma'lumotlar bor
 (4182 foydalanuvchi, 7857 tranzaksiya).
 
-Asosiy kamchiliklar: (1) ba'zi backend modullarning (CSV import, audit-log)
-frontendda UI si yo'q, (2) `loans` jadvali uchun CRUD API yo'q — faqat
-eligibility hisob-kitobi, (3) Shariah/halal moliyalashtirish (Murabaha, Ijara,
-...) to'liq yo'q — faqat Zakat bor, (4) README eskirgan.
+Asosiy kamchiliklar: (1) ba'zi backend modullarning (audit-log) frontendda UI
+si yo'q, (2) `loans` jadvali uchun CRUD API yo'q — faqat eligibility
+hisob-kitobi (PATH A qarori — ataylab), (3) Shariah/halal moliyalashtirish
+(Murabaha, Ijara, ...) to'liq yo'q — faqat Zakat va profilning islomiy
+axborot kartasi bor (Faza 4 rejada), (4) README eskirgan.
 
 ## 2. Technology Stack
 
@@ -415,3 +417,46 @@ shaffoflik xususiyatlari).
    scorecard_lr + rule-v1 faktorlar.
 2. 3.3 Financing Readiness Shariah-ready qismi (halal filtrlash) — Faza 4 da.
 3. Telegram bot DB TODO'lari va frontend E2E avtomatizatsiyasi.
+
+## 19. Phase 2.1 Progress (2026-08-08)
+
+Faza 2.1 — **Financial Profile aggregate** — yakunlandi. `financial_profiles`
+jadvali yaratilmadi: profil har bir so'rovda mavjud servislardan (compute_metrics,
+net_worth, DebtRepository, zakat) **jonli yig'iladi** — sinxrondan chiqib
+qolmaydigan yagona snapshot.
+
+| Band | Natija |
+|---|---|
+| Service | `app/services/financial_profile_service.py` (+227): sof `compose_financial_profile()` (DBsiz unit-testlanadi) + `compute_financial_profile()` (ma'lumot yig'uvchi wrapper); DTI bandlari affordability chegaralari bilan sinxron; `_DTI_STATUS_LABELS` / `_RIBA_NOTES` uz/ru/en |
+| API | `GET /financial-profile?lang=uz\|ru\|en` (auth) — `app/api/financial_profile.py`; `score` blokida rule-v1 snapshot (score, risk_level, model_version) |
+| Schema | `app/schemas/financial_profile.py` (+116): income (basis/volatility/coverage), expenses, debt (annual_dti + status), savings, net_worth, payment_discipline, data_depth, islamic_factors (zakat + riba_exposure), score |
+| Tests | 13 unit (`tests/test_financial_profile_service.py`) + 4 integration (`tests/integration/test_financial_profile_module.py`, live PG: fresh user, 3-oy "observed" basis, lang switch, Decimal-as-string) |
+| Total | 343 → **391 passed** (0 failed / 0 errors) |
+
+## 20. Phase 2.2 Progress (2026-08-09)
+
+Faza 2.2 — **TML Score product ko'rinishi + Financial Profile UI** — yakunlandi.
+Qoidaviy rule-v1 (300–850) asosiy ball bo'lib qoladi; ML faqat ikkinchi darajali
+readout. Financial Profile endi SPA'da to'liq view'ga ega.
+
+| Band | Natija |
+|---|---|
+| Score taqdimoti | Composable faktorlar allaqachon `GET /credit-scores/factors` da mavjud (summary + checklist + weakest_to_strongest) — ularga tegilmaydi; SPA score view'ga **ML ikkinchi darajali karta** qo'shildi (`loadScoreMLSecondary`): `POST /ml/predict` → good/attention + confidence; model o'qitilmagan bo'lsa karta ko'rinmaydi (xato emas); rule-v1 ga hech qanday o'zgartirish kiritilmadi (dokumentlangan bug bo'lmasa) |
+| "Why this score" | Phase 3 `renderScoreChange` (change-box) + faktor checklist re-use qilinadi — yangi duplikat yozilmadi; ML scorecard_points (`renderPrediction`) ham re-use qilinadi |
+| Profile UI | Yangi "Moliyaviy profil" view (`view-financial-profile`): nav item + `VIEW_LOADERS`; `loadFinancialProfile()` → `GET /financial-profile?lang=uz|ru|en`; kartalar: daromad (basis/volatility/coverage), DTI bandlari + pill, net worth (manfiy qizil), jamg'arma, to'lov intizomi, ma'lumot chuqurligi, islomiy omillar ("axborot uchun" — mahsulot taklifi EMAS); score snapshot chip + "Batafsil" havolasi; loading/empty/error holatlari |
+| Decimal-as-string | Frontend `fmtMoney`/`fmtPct` Number() orqali ishlaydi — Decimal string qiymatlar xuddi money formatting kabi; unit-integration testida tasdiqlangan |
+| Quick-links | Score view'da → Profil/Salomatlik/Tavsiyalar; Profil view'da → Ball/Salomatlik/Hisobot; `init()` da global `[data-goto]` wiring |
+| lang | I18N_TITLES'ga uz/ru/en `financial-profile`; API'ga `CURRENT_LANG` uzatiladi (uz/ru/en) |
+| CSS | `.fp-head`, `.fp-score-chip`, `.fp-quicklinks`, `.fp-nw.pos/.neg`, `.fp-note`, `.ml-secondary-*` (light/dark) |
+| Tests | Static frontend +4 (`tests/test_static_frontend.py`): profile view DOM id'lari, "informational not offer" matni, ML secondary readout, quick-links; `node --check` — JS sintaksisi toza |
+| Total | 391 → **395 passed** (0 failed / 0 errors) — to'liq `pytest -q` yugurishida (11:06 daqiqa, shu jumladan jonli PG integration testlari) |
+
+**Ochiq (Faza 2):**
+1. 2.3 Score tarixida trend + proyeksiya (linear/ML extrapolation) — keyingi.
+2. 2.4 Real data manbasi (bank API / hamkorlik) — faqat strategiya, kod emas.
+   (Bir paragraf: strategik yo'nalish — bank API'lari yoki TPS (kredit byuro)
+   hamkorligi orqali tranzaksiya manbaini kengaytirish; soft-pull skoring Faza 8
+   B2B API ga tayyorgarlik. Xavf: foydalanuvchi roziligi, OAuth, PII siyosati.)
+3. Boshqa fazalardan: 1.3 Security Center UI (sessions/audit-log), 1.4 kredit
+   kalkulyator, 1.5 Credit Builder yo'l xaritasi, 3.1 SHAP barcha modellar,
+   3.3 Shariah-ready, Faza 4 Islamic Finance Foundation.

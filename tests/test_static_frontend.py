@@ -102,3 +102,51 @@ def test_static_js_recent_transactions_newest_at_end():
     assert "renderMiniTransactions(txnChronological" in js.text
     assert "renderTransactions(txnChronological" in js.text
 
+
+def test_spa_has_financial_profile_view():
+    # Phase 2.2: the SPA exposes the GET /financial-profile aggregate as a view.
+    resp = client.get("/")
+    assert 'data-view="financial-profile"' in resp.text
+    assert 'id="view-financial-profile"' in resp.text
+    assert 'id="fp-score-snapshot"' in resp.text
+    assert 'id="fp-income"' in resp.text
+    assert 'id="fp-debt"' in resp.text
+    assert 'id="fp-net-worth"' in resp.text
+    assert 'id="fp-savings"' in resp.text
+    assert 'id="fp-discipline"' in resp.text
+    assert 'id="fp-depth"' in resp.text
+    assert 'id="fp-islamic"' in resp.text
+    js = client.get("/static/js/app.js")
+    assert "async function loadFinancialProfile" in js.text
+    assert "function renderFinancialProfile" in js.text
+    assert "async function fpKvRows" in js.text or "function fpKvRows" in js.text
+
+
+def test_spa_financial_profile_is_informational_not_offer():
+    # Phase 2.2: the islamic-factors card must not present itself as a product.
+    resp = client.get("/")
+    assert "axborot uchun" in resp.text
+    assert "mahsulot taklifi emas" in resp.text
+
+
+def test_spa_score_view_has_ml_secondary_readout():
+    # Phase 2.2: rule-v1 stays the primary score; ML is a secondary readout only.
+    resp = client.get("/")
+    assert 'id="score-ml-secondary"' in resp.text
+    js = client.get("/static/js/app.js")
+    assert "async function loadScoreMLSecondary" in js.text
+    assert "function renderScoreMLSecondary" in js.text
+    assert "ML qo'shimcha" in js.text
+
+
+def test_spa_score_quicklinks_exist():
+    # Phase 2.2: score view links to profile / health / recommendations views.
+    resp = client.get("/")
+    assert 'id="score-quicklinks"' in resp.text
+    assert 'data-goto="financial-profile"' in resp.text
+    assert 'data-goto="health"' in resp.text
+    assert 'data-goto="recommendations"' in resp.text
+    js = client.get("/static/js/app.js")
+    assert "data-goto" in js.text
+    assert "switchView(b.dataset.goto)" in js.text
+

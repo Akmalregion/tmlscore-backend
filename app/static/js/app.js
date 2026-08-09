@@ -293,6 +293,7 @@ const I18N_TITLES = {
   uz: {
     dashboard: 'Bosh sahifa',
     score: 'Kredit ball',
+    'financial-profile': 'Moliyaviy profil',
     health: 'Moliyaviy salomatlik',
     report: 'Moliyaviy hisobot',
     disputes: 'Nizolar',
@@ -312,6 +313,7 @@ const I18N_TITLES = {
   ru: {
     dashboard: 'Главная страница',
     score: 'Кредитный балл',
+    'financial-profile': 'Финансовый профиль',
     health: 'Финансовое здоровье',
     report: 'Финансовый отчёт',
     disputes: 'Споры',
@@ -331,6 +333,7 @@ const I18N_TITLES = {
   en: {
     dashboard: 'Dashboard',
     score: 'Credit Score',
+    'financial-profile': 'Financial Profile',
     health: 'Financial Health',
     report: 'Financial Report',
     disputes: 'Disputes',
@@ -389,6 +392,7 @@ function switchView(name) {
 const VIEW_LOADERS = {
   dashboard: loadDashboard,
   score: loadScore,
+  'financial-profile': loadFinancialProfile,
   health: loadHealth,
   report: loadReport,
   disputes: loadDisputes,
@@ -758,6 +762,7 @@ async function loadScore() {
   loadScoreFactors();
   loadSimulator();
   loadScoreChange();
+  loadScoreMLSecondary();
 }
 
 async function recalculate(event) {
@@ -900,6 +905,159 @@ function renderScoreHistory(items) {
   }).join('');
 }
 
+/* ---------- financial profile (Phase 2.2 — UI for GET /financial-profile) ---------- */
+const INCOME_BASIS_LABELS = { observed: 'Kuzatilgan', declared: "E'lon qilingan", none: 'Aniqlanmagan' };
+
+/* Decimal-as-string qiymatlarni % ga aylantirish (frontend fmtMoney kabi Number() orqali). */
+function fmtPct(v) {
+  if (v == null || !isFinite(Number(v))) return '—';
+  return (Number(v) * 100).toFixed(1) + '%';
+}
+
+function fmtMoneyOrDash(v) {
+  if (v == null) return '—';
+  return fmtMoney(v);
+}
+
+/* [qiymat, kalit] juftliklari → .kv-row bloklari (report/hisobot uslubi). */
+function fpKvRows(rows) {
+  return rows.map(([v, k]) =>
+    `<div class="kv-row"><span class="kv-key">${k}</span><span class="kv-val">${v}</span></div>`).join('');
+}
+
+function renderFinancialProfile(p) {
+  /* Score snapshot chip + "Batafsil" havolasi. */
+  const chip = $('#fp-score-snapshot');
+  if (chip) {
+    const s = p.score || {};
+    if (s.score != null) {
+      chip.innerHTML = `
+        <span class="risk-badge risk-${esc(s.risk_level || 'none')}">${RISK_LABELS[s.risk_level] || 'n/a'}</span>
+        <b class="fp-score-num">${s.score}</b>
+        <span class="muted">${esc(s.model_version || 'rule-v1')}</span>
+        <button class="btn btn-ghost btn-sm" data-goto="score">Batafsil</button>`;
+    } else {
+      chip.innerHTML = `<span class="muted">Ball hali hisoblanmagan</span>
+        <button class="btn btn-ghost btn-sm" data-goto="score">Ballni hisoblash</button>`;
+    }
+    chip.querySelector('[data-goto]')?.addEventListener('click', () => switchView('score'));
+  }
+
+  const inc = p.income || {};
+  $('#fp-income').innerHTML = fpKvRows([
+    [`${fmtMoneyOrDash(inc.observed_monthly)} <span class="muted">/ oy</span>`, 'Kuzatilgan daromad (3 oy)'],
+    [fmtMoneyOrDash(inc.declared_monthly), "E'lon qilingan daromad"],
+    [INCOME_BASIS_LABELS[inc.basis] || inc.basis || '—', 'Asos'],
+    [inc.volatility != null ? fmtPct(inc.volatility) : '—', 'Barqarorlik (CV)'],
+    [inc.coverage != null ? fmtPct(inc.coverage) : '—', 'Daromad qamrovi'],
+    [String(inc.months_with_income || 0), 'Daromadli oylar'],
+  ]);
+
+  const exp = p.expenses || {};
+  const debt = p.debt || {};
+  const dtiPill = debt.dti_status === 'comfortable' ? 'pill-ok'
+    : debt.dti_status === 'tight' ? 'pill-warn' : 'pill-bad';
+  $('#fp-debt').innerHTML = fpKvRows([
+    [fmtMoneyOrDash(exp.monthly_avg), 'Oylik xarajat'],
+    [exp.share_of_income != null ? fmtPct(exp.share_of_income) : '—', 'Xarajat / daromad'],
+    [fmtMoneyOrDash(debt.total), 'Jami qarzlar'],
+    [debt.annual_dti != null ? fmtPct(debt.annual_dti) : '—', 'Yillik DTI'],
+    [`<span class="pill ${dtiPill}">${esc(debt.dti_status || 'no_income')}</span>`, 'DTI holati'],
+  ]);
+
+  const nw = p.net_worth || {};
+  const nwVal = Number(nw.net_worth) || 0;
+  $('#fp-net-worth').innerHTML = fpKvRows([
+    [fmtMoney(nw.cash_balance), 'Naqd balans'],
+    [fmtMoney(nw.savings_balance), 'Jamg\'arma balansi'],
+    [fmtMoney(nw.total_assets), 'Jami aktivlar'],
+    [fmtMoney(nw.total_liabilities), 'Jami passivlar'],
+    [`<span class="fp-nw ${nwVal < 0 ? 'neg' : 'pos'}">${fmtMoney(nw.net_worth)}</span>`, 'Net worth'],
+  ]);
+
+  const sv = p.savings || {};
+  $('#fp-savings').innerHTML = fpKvRows([
+    [sv.rate_3m != null ? fmtPct(sv.rate_3m) : '—', 'Jamg\'arma darajasi (3 oy)'],
+    [String(sv.goals_active || 0), 'Faol maqsadlar'],
+    [String(sv.goals_completed || 0), 'Bajarilgan maqsadlar'],
+    [sv.avg_progress != null ? fmtPct(sv.avg_progress) : '—', 'O\'rtacha bajarilish'],
+  ]);
+
+  const pd = p.payment_discipline || {};
+  $('#fp-discipline').innerHTML = fpKvRows([
+    [pd.on_time_ratio != null ? fmtPct(pd.on_time_ratio) : '—', "O'z vaqtida to'lov nisbati"],
+    [String(pd.negative_months || 0), 'Salbiy oylar'],
+    [String(pd.total_months || 0), 'Jami kuzatilgan oylar'],
+  ]);
+
+  const dd = p.data_depth || {};
+  $('#fp-depth').innerHTML = fpKvRows([
+    [String(dd.months_of_history || 0) + ' oy', 'Tarix chuqurligi'],
+    [String(dd.txn_count || 0) + ' ta', 'Tranzaksiyalar soni'],
+    [dd.enough_data ? '<span class="pill pill-ok">Yetarli</span>' : '<span class="pill pill-warn">Kam</span>', "Ma'lumot yetarliligi"],
+  ]);
+
+  const isl = p.islamic_factors || {};
+  const z = isl.zakat || {};
+  $('#fp-islamic').innerHTML = fpKvRows([
+    [fmtMoneyOrDash(z.zakat_amount), 'Zakot (2.5%)'],
+    [z.nisab_met ? '<span class="pill pill-ok">Nisob yetdi</span>' : '<span class="pill">Nisob yetmagan</span>', 'Nisob holati'],
+    [z.nisab_amount != null ? fmtMoney(z.nisab_amount) : '—', 'Nisob miqdori'],
+    [isl.riba_exposure ? '<span class="pill pill-warn">Riba (foiz) mavjud</span>' : '<span class="pill pill-ok">Riba topilmadi</span>', 'Riba (foiz)'],
+    [`<span class="fp-note">${esc(isl.riba_note || '')}</span>`, 'Izoh'],
+  ]);
+}
+
+async function loadFinancialProfile() {
+  const targets = ['#fp-income', '#fp-debt', '#fp-net-worth', '#fp-savings', '#fp-discipline', '#fp-depth', '#fp-islamic'];
+  try {
+    const p = await API.get('/financial-profile?lang=' + encodeURIComponent(CURRENT_LANG || 'uz'));
+    renderFinancialProfile(p);
+  } catch (err) {
+    targets.forEach((sel) => {
+      const el = $(sel);
+      if (el) el.innerHTML = '<div class="empty-state">Moliyaviy profil yuklanmadi.</div>';
+    });
+    const chip = $('#fp-score-snapshot');
+    if (chip) chip.innerHTML = '<span class="muted">Yuklab bo\'lmadi</span>';
+  }
+}
+
+/* ---------- score view: ML ikkinchi darajali readout (Phase 2.2) ----------
+   Qoidaviy rule-v1 ball asosiy; ML faqat qo'shimcha (good/attention + confidence).
+   Model o'qitilmagan bo'lsa (409/503) karta ko'rinmaydi — hech qanday xato emas. */
+async function loadScoreMLSecondary() {
+  const box = $('#score-ml-secondary');
+  if (!box) return;
+  box.classList.add('hidden');
+  try {
+    const p = await API.post('/ml/predict');
+    renderScoreMLSecondary(box, p);
+  } catch (_) { /* yashirin qoladi — rule-v1 asosiy */ }
+}
+
+function renderScoreMLSecondary(box, p) {
+  if (!p || !p.prediction) return;
+  const primary = PREDICTION_LABELS[p.prediction] || p.prediction;
+  const lowRisk = ['good', 'low_risk', 'low'].includes(p.prediction);
+  const secondary = predictionSecondary(p.confidence);
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="ml-secondary-inner">
+      <div class="ml-secondary-main">
+        <span class="ml-secondary-dot ${lowRisk ? 'ok' : 'warn'}"></span>
+        <div>
+          <div class="mr-t">ML qo'shimcha: ${esc(primary)}</div>
+          <div class="mr-s">Model: ${esc(p.model_version || '—')} · ${esc(secondary.text)}</div>
+        </div>
+        <b class="ml-secondary-conf">${p.confidence != null ? p.confidence + '%' : '—'}</b>
+      </div>
+      <button class="btn btn-ghost btn-sm" data-goto="ml">AI tahlil bo'limi</button>
+    </div>`;
+  box.querySelector('[data-goto]')?.addEventListener('click', () => switchView('ml'));
+}
+
+/* ---------- financial health (P3 #2) ---------- */
 /* ---------- financial health (P3 #2) ---------- */
 async function loadHealth() {
   const overall = $('#health-overall');
@@ -1988,6 +2146,9 @@ function init() {
     e.preventDefault();
     switchView(n.dataset.view);
   }));
+
+  /* Faza 2.2: quick-link tugmalari (score va financial-profile view'laridagi [data-goto]). */
+  $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.goto)));
 
   $('#btn-recalc').addEventListener('click', recalculate);
   $('#btn-recalc-lg').addEventListener('click', recalculate);

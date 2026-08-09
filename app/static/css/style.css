@@ -1202,3 +1202,24 @@ html[data-theme='light'] .readiness-line + .mini-row { border-color: rgba(15,23,
 .dispute-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 html[data-theme='light'] .dispute-card { background: rgba(255,255,255,0.85); }
 
+/* ============ Financial Profile UI (Phase 2.2) ============ */
+.fp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.fp-score-chip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); min-width: 240px; justify-content: flex-end; }
+html[data-theme='light'] .fp-score-chip { background: rgba(255,255,255,0.85); }
+.fp-score-num { font-size: 26px; font-weight: 800; color: var(--accent-2); line-height: 1; }
+.fp-quicklinks { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.fp-nw.pos { color: var(--green); }
+.fp-nw.neg { color: var(--red); }
+.fp-note { display: block; max-width: 420px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+
+/* ============ Score view: ML secondary readout (Phase 2.2) ============ */
+.ml-secondary { margin-top: 12px; }
+.ml-secondary-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.25); }
+.ml-secondary-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ml-secondary-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+.ml-secondary-dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(52,211,153,0.6); }
+.ml-secondary-dot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(245,163,0,0.6); }
+.ml-secondary-conf { font-size: 15px; font-weight: 800; color: var(--accent-2); white-space: nowrap; }
+html[data-theme='light'] .ml-secondary-inner { background: rgba(139,92,246,0.08); }
+
+

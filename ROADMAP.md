@@ -14,13 +14,13 @@ Existing TMLScore (sog'lom, 280 test)
    ↓
 1. Stability + Loans Decision (PATH A) + Net worth + Docs + CSV UI   ✅ (2026-08-08)
    ↓
-2. Financial Profile + TML Financial Score yaxlitlash
+2. Financial Profile + TML Financial Score yaxlitlash   🟡 (2.1 ✅ 2.2 ✅, 2.3/2.4 ochiq)
    ↓
-3. Score Explainability (allaqachon kuchli — to'ldirish)
+3. Score Explainability (allaqachon kuchli — to'ldirish)   ✅ (2026-08-08)
    ↓
-4. Financial Health + Financing Readiness
+4. Financial Health + Financing Readiness   ✅ (2026-08-08)
    ↓
-5. Islamic Finance Foundation (Shariah compliance, Riba-free)
+5. Islamic Finance Foundation (Shariah compliance, Riba-free)   🔴 keyingi
    ↓
 6. Zakat kengaytmasi
    ↓
@@ -86,9 +86,9 @@ Maqsad: tarqoq metrikalarni yagona "TML Financial Score" ekotizimiga birlashtiri
 | # | Band | Izoh |
 |---|---|---|
 | 2.1 | Financial Profile modeli (income, expenses, DTI, savings rate, net worth, on-time payment, data depth, Islamic factors) | ✅ DONE (2026-08-08): `GET /financial-profile` aggregate endpoint tanlandi — mavjud compute_metrics/net_worth/zakat servislaridan jonli yig'iladi (yangi jadval yo'q), `tests/test_financial_profile_service.py` 13 unit test |
-| 2.2 | TML Score zamonaviy ko'rinishi: 300–850 + composable factorlar + ML yordamchi | mavjud rule-v1 + scorecard_lr asosida |
-| 2.3 | Score tarixida trend + proyeksiya (linear/ML extrapolation) | credit_scores tarixi bor |
-| 2.4 | Real data manbasi (bank API / SMS / CSV yetarli emas) — hamkorlik strategiyasi | P3 #17 ga tayyorgarlik |
+| 2.2 | TML Score zamonaviy ko'rinishi: 300–850 + composable factorlar + ML yordamchi | ✅ DONE (2026-08-09): rule-v1 asosiy (o'zgartirilmaydi); score view'da ML ikkinchi darajali readout (`POST /ml/predict` → good/attention + confidence, model bo'lmasa karta ko'rinmaydi); "Why this score" Phase 3 explanation re-use qilinadi; quick-links → profil/salomatlik/tavsiyalar |
+| 2.3 | Score tarixida trend + proyeksiya (linear/ML extrapolation) | 🔴 OPEN (keyingi) — credit_scores tarixi bor |
+| 2.4 | Real data manbasi (bank API / SMS / CSV yetarli emas) — hamkorlik strategiyasi | 🟡 STRATEGY ONLY (2026-08-09): bir paragraf strategiya PROJECT_STATUS §20 da; kod yozilmadi |
 
 ## Faza 3 — Score Explainability va Financial Health (2–3 hafta)
 
