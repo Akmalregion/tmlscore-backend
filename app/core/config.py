@@ -64,7 +64,12 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # --- CORS ---
+    # Explicit origins only. Never use ["*"] in production/beta — the UI is a
+    # SPA served from the same origin, so the defaults cover local dev.
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:8000"]
+
+    # --- Closed beta support contact (docs + user guide) ---
+    SUPPORT_EMAIL: str = ""
 
     # --- Uploads ---
     UPLOAD_DIR: str = "uploads"

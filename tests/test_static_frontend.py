@@ -148,7 +148,7 @@ def test_spa_score_quicklinks_exist():
     assert 'data-goto="recommendations"' in resp.text
     js = client.get("/static/js/app.js")
     assert "data-goto" in js.text
-    assert "switchView(b.dataset.goto)" in js.text
+    assert "switchView(goto.dataset.goto)" in js.text
 
 
 
@@ -268,4 +268,64 @@ def test_static_js_has_governance_actions_and_status_labels():
     assert "under_review" in js.text
     # Rejection requires a note in the UI too.
     assert "Rad etish uchun izoh majburiy" in js.text
+
+
+def test_spa_has_closed_beta_banner():
+    # Phase 6: global dismissible closed-beta banner with a dismiss button.
+    resp = client.get("/")
+    assert 'id="beta-banner"' in resp.text
+    assert 'id="beta-banner-dismiss"' in resp.text
+    assert 'class="beta-banner"' in resp.text
+
+
+def test_spa_closed_beta_banner_unifies_disclaimers():
+    # Phase 6: the banner carries every existing "informational, not approval"
+    # disclaimer so a new user sees them on every screen, not just deep pages.
+    resp = client.get("/")
+    start = resp.text.index('id="beta-banner"')
+    end = resp.text.index('id="beta-banner-dismiss"')
+    banner = resp.text[start:end]
+    assert "litsenziyali kredit byuro balli emas" in banner
+    assert "bank tasdig'i emas" in banner
+    assert "approved_sim" in banner
+    assert "ta'limiy" in banner
+
+
+def test_spa_has_closed_beta_auth_disclaimers():
+    # Phase 6: auth screen shows the demo-account note + beta note up front.
+    resp = client.get("/")
+    assert 'class="demo-hint-note"' in resp.text
+    assert 'class="beta-note"' in resp.text
+    assert "closed beta" in resp.text.lower()
+
+
+def test_spa_has_onboarding_checklist_card():
+    # Phase 6: fresh users get a short "next steps" card on the dashboard.
+    resp = client.get("/")
+    assert 'id="onboarding-card"' in resp.text
+    assert 'class="card onboarding-card hidden"' in resp.text
+    assert 'data-goto="transactions"' in resp.text
+    assert 'data-goto="score"' in resp.text
+
+
+def test_spa_has_score_empty_state():
+    # Phase 6: before the first calculation the score hero explains the next step.
+    resp = client.get("/")
+    assert 'id="score-empty"' in resp.text
+    assert "Ballni yangilash" in resp.text
+
+
+def test_static_js_has_closed_beta_wiring():
+    # Phase 6 JS hooks: banner dismissal (localStorage), onboarding show/hide,
+    # score empty-state toggle, and delegated [data-goto] for dynamic buttons.
+    js = client.get("/static/js/app.js")
+    assert "BETA_BANNER_LS" in js.text
+    assert "localStorage.setItem" in js.text
+    assert "function maybeShowOnboarding" in js.text
+    assert "function setScoreEmpty" in js.text
+    assert "e.target.closest('[data-goto]')" in js.text
+    # Empty-state CTAs added for fresh users.
+    assert "birinchi tranzaksiyani qo'shing" in js.text
+    assert "Ball hali hisoblanmagan" in js.text
+
 

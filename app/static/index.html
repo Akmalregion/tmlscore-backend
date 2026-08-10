@@ -78,7 +78,9 @@
             <button type="button" class="chip chip-low" data-demo="dilnoza.rahimova@demo.uz">Low risk</button>
             <button type="button" class="chip chip-high" data-demo="otabek.ismoilov@demo.uz">High risk</button>
           </div>
+          <p class="demo-hint-note">Demo hisoblar faqat ko'rgazma uchun — haqiqiy bank balli yoki moliyalashtirish emas.</p>
         </div>
+        <p class="beta-note">🧪 Closed beta — ma'lumotlar o'zgarishi mumkin.</p>
       </form>
 
       <!-- REGISTER -->
@@ -285,6 +287,17 @@
       </div>
     </header>
 
+    <!-- Phase 6: global closed-beta banner (dismissible) -->
+    <div id="beta-banner" class="beta-banner" role="note">
+      <div class="beta-banner-text">
+        <strong>🧪 Closed beta</strong> — ma'lumotlar o'zgarishi mumkin. TML Score
+        <b>litsenziyali kredit byuro balli emas</b>; «Financing readiness» va
+        «approved_sim» <b>bank tasdig'i emas</b>; Zakot / Murabaha / Ijara
+        vositalari <b>ta'limiy / namunaviy</b> xarakterda.
+      </div>
+      <button type="button" id="beta-banner-dismiss" class="beta-banner-dismiss" aria-label="Yopish" title="Yopish">✕</button>
+    </div>
+
     <main id="view-content">
 
       <!-- ============ DASHBOARD ============ -->
@@ -340,6 +353,25 @@
               <span class="stat-sub" id="stat-nw-sub">aktiv − qarzlar</span>
             </div>
           </div>
+        </div>
+
+        <!-- Phase 6: new-user onboarding checklist (shown only for fresh users) -->
+        <div id="onboarding-card" class="card onboarding-card hidden">
+          <div class="card-head-row">
+            <h3>🚀 Boshlash uchun qisqa yo'l</h3>
+            <span class="pill">yangi foydalanuvchi</span>
+          </div>
+          <p class="ai-desc">Ma'lumot qo'shsangiz, ball va tavsiyalar darhol ishlay boshlaydi. Birinchi 3 qadam — asosiy.</p>
+          <ol class="onboarding-steps">
+            <li><span class="step-num">1</span><div><b>Profil va daromad</b> — ma'lumotlaringizni to'ldiring.<br><span class="muted">Ball shu asosda hisoblanadi.</span></div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="financial-profile">Profil</button></li>
+            <li><span class="step-num">2</span><div><b>Tranzaksiyalar</b> — qo'lda yoki CSV import orqali.<br><span class="muted">Daromad/chiqim tahlili shu orqali ishlaydi.</span></div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="transactions">Tranzaksiyalar</button></li>
+            <li><span class="step-num">3</span><div><b>Kredit ball</b> — hisoblang va tushuntirishni o'qing.<br><span class="muted">300–850, shaffof qoidalar asosida.</span></div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="score">Ball</button></li>
+            <li><span class="step-num">4</span><div><b>Islomiy vositalar</b> — Zakot, Murabaha, Ijara (ixtiyoriy).<br><span class="muted">Ta'limiy / namunaviy hisoblar.</span></div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="islamic">Islomiy moliya</button></li>
+          </ol>
         </div>
 
         <div class="grid-2">
@@ -420,6 +452,7 @@
               </div>
               <p class="muted score-alert-note">🔔 Ballingiz sezilarli o'zgarsa, avtomatik bildirishnoma olasiz.</p>
               <p class="muted score-trend-note hidden" id="score-trend-note"></p>
+              <div id="score-empty" class="empty-state hidden">Ballingiz hali hisoblanmagan. Yuqoridagi <b>«Ballni yangilash»</b> tugmasini bosing — qoida dvigateli mavjud ma'lumotlardan hisoblaydi.</div>
             </div>
           </div>
           <div class="explanation hidden" id="score-explanation-lg"></div>

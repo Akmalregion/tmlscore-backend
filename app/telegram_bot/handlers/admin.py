@@ -1,13 +1,40 @@
 """Admin command handlers for Telegram bot."""
 
+from datetime import datetime
+
 from aiogram import Router, F
 from aiogram.types import Message
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
+from app.db.database import SessionLocal
+from app.models.ai_prediction import AIPrediction
+from app.models.credit_score import CreditScore
+from app.models.ml_model import MLModel
+from app.models.transaction import Transaction
+from app.models.user import User
 
 router = Router(name="admin")
+
+
+def _count(model) -> int:
+    with SessionLocal() as db:
+        return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+def _today_prediction_count() -> int:
+    start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    with SessionLocal() as db:
+        return (
+            db.scalar(
+                select(func.count())
+                .select_from(AIPrediction)
+                .where(AIPrediction.created_at >= start)
+            )
+            or 0
+        )
 
 
 @router.message(Command("start"))
@@ -46,15 +73,33 @@ async def cmd_help(message: Message) -> None:
 
 @router.message(Command("stats"))
 async def cmd_stats(message: Message) -> None:
-    """System statistics."""
-    # TODO: Implement actual stats from DB
+    """System statistics (Phase 6: real DB counts for closed-beta monitoring)."""
+    try:
+        users = _count(User)
+        transactions = _count(Transaction)
+        models = _count(MLModel)
+        predictions_today = _today_prediction_count()
+        scores = _count(CreditScore)
+    except Exception as e:  # noqa: BLE001 - monitoring must never crash the bot
+        await message.answer(f"📈 <b>Tizim statistikasi</b>\n\n⚠️ <i>Statistikani o'qib bo'lmadi:</i> {esc(str(e))}")
+        return
+
     await message.answer(
-        "📈 <b>Tizim statistikasi</b>\n\n"
-        "⚠️ <i>Hozircha implementatsiya qilinmagan.</i>\n\n"
-        "Kelajakda quyidagilar ko'rsatiladi:\n"
-        "• Foydalanuvchilar soni\n"
-        "• Tranzaksiyalar soni\n"
-        "• O'qitilgan modelllar soni\n"
-        "• Bugungi predictlar soni\n"
-        "• Drift holati (good/monitor/action)"
+        "📈 <b>Tizim statistikasi (closed beta)</b>\n\n"
+        f"👥 <b>Foydalanuvchilar:</b> {users:,}\n"
+        f"💳 <b>Tranzaksiyalar:</b> {transactions:,}\n"
+        f"🎯 <b>Hisoblangan ballar:</b> {scores:,}\n"
+        f"🤖 <b>Modellar:</b> {models}\n"
+        f"📅 <b>Bugungi predictlar:</b> {predictions_today:,}\n\n"
+        "Kuzatuv: ballar/predictlar o'sishi hisobotdan kutilgandek ekanini tasdiqlaydi."
+    )
+
+
+def esc(text: str) -> str:
+    """Escape a few HTML-sensitive characters for aiogram parse_mode=HTML."""
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
     )

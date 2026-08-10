@@ -30,15 +30,17 @@ Existing TMLScore (sog'lom, 280 test)
    ↓
 9. Governance workflow (ichki ko'rib chiqish)   ✅ (2026-08-09 — status machine + audit trail)
    ↓
-10. AI Financial Copilot   🔴 keyingi (avval closed beta)
+10. Closed beta polish (Phase 6)   ✅ (2026-08-10 — banner/disclaimers, onboarding, empty-states, `/stats`, user guide)
    ↓
-11. Financing Marketplace
+11. AI Financial Copilot   🔴 keyingi (avval public-launch mezonlari: Security Center UI, E2E)
    ↓
-12. TML Financial Passport
+12. Financing Marketplace
    ↓
-13. B2B API
+13. TML Financial Passport
    ↓
-14. Future Investment Intelligence
+14. B2B API
+   ↓
+15. Future Investment Intelligence
 ```
 
 Audit shuni ko'rsatdiki, original tartibdagi ba'zi bog'liqliklar allaqachon
@@ -193,6 +195,25 @@ moliyaviy mahsulot emas):
 - ⚠️ Cheklovlar: real marketplace, disbursement, escrow, bank approval YO'Q;
   Musharakah/Mudarabah va Ijara buyout ochiq.
 
+### Phase 6 (2026-08-10 — BAJARILDI)
+
+Closed beta polish — cheklangan do'stlar/invited beta uchun xavfsiz va tushunarli.
+**Marketplace yoki real funding qo'shilmadi** (PATH A saqlanadi):
+
+- ✅ Global dismissible beta banner (`#beta-banner`, localStorage persist) —
+  yagona disclaimer: litsenziyali kredit byuro balli emas / financing readiness
+  va `approved_sim` bank tasdig'i emas / Zakot-Murabaha-Ijara ta'limiy.
+- ✅ Auth ekranida demo-hint (`Demo1234!`) + `beta-note`.
+- ✅ Onboarding checklist (`#onboarding-card`) yangi foydalanuvchiga 4 CTA;
+  `[data-goto]` delegated handler orqali statik+dinamik ishlaydi.
+- ✅ Empty-state CTA'lar: `#score-empty`, tranzaksiyalar (qo'shish/CSV),
+  report va islamic shartnomalar bo'sh holatlari.
+- ✅ Telegram bot `/stats` — real DB count'lar (users, transactions, scores,
+  models, bugungi predictlar).
+- ✅ `docs/CLOSED_BETA_CHECKLIST.md` + `docs/CLOSED_BETA_USER_GUIDE.md`,
+  `SUPPORT_EMAIL` config, SECURITY.md closed-beta bo'limi, CORS prod eslatmasi.
+- ✅ Testlar: 451 → **462 passed** (+6 static frontend, +5 `tests/test_seed_demo.py`).
+
 
 ## Faza 7 — AI Financial Copilot (6–8 hafta)
 
@@ -250,10 +271,13 @@ Audit: LLM provayder yo'q; infrastructure tayyor (services, notifications, ML).
    (2026-08-09): shariah_rules, zakat payments, Murabaha/Ijara quotes + draft
    shartnomalar, halal katalog; kalkulyatorlar **illustrative** — marketplace,
    disbursement, escrow, bank approval keyinroq.
-7. **Keyingi qadam** — **governance workflow** (shartnoma tasdiqlash bosqichlari,
-   audit trail, `is_halal` yorliqlarni tranzaksiya/kartaga kengaytirish) va
-   **closed beta** (cheklangan foydalanuvchilar). To'liq Financing Marketplace
-   (Faza 8) hali **emas** — bank hamkorlik + approval integratsiyasi talab qiladi.
+7. ✅ **Closed beta (Phase 6) — BAJARILDI** (2026-08-10): cheklangan beta uchun
+   tayyorlik — banner/disclaimers, onboarding, empty-state CTA'lar, Telegram
+   `/stats` real count'lar, checklist + user guide. **Keyingi qadam** — public
+   launch mezonlari: 1.3 Security Center UI (sessions/audit-log), `drift.py`
+   alert-tarixi DB, frontend E2E (Playwright/Puppeteer). To'liq Financing
+   Marketplace (Faza 8) hali **emas** — bank hamkorlik + approval
+   integratsiyasi talab qiladi.
 8. **Ochiq texnik bandlar** — Musharakah/Mudarabah (6.3), Ijara buyout (6.2),
    Shariah score omili rule-v2 (4.2), sukuk/purification.
 

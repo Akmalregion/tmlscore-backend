@@ -606,6 +606,7 @@ async function loadDashboard() {
     $('#score-model').textContent = 'Ball hali hisoblanmagan';
     $('#score-model-lg').textContent = 'Ball hali hisoblanmagan';
     $('#score-explanation').classList.add('hidden');
+    setScoreEmpty(true);
   }
 
   if (tx.status === 'fulfilled') {
@@ -619,9 +620,21 @@ async function loadDashboard() {
   } else {
     $('#mini-recommendations').innerHTML = '<div class="empty-state">Tavsiyalar yo\'q</div>';
   }
+
+  maybeShowOnboarding(summary, score);
+}
+
+/* Phase 6: short checklist for a fresh user (no transactions AND/OR no score yet). */
+function maybeShowOnboarding(summary, score) {
+  const card = $('#onboarding-card');
+  if (!card) return;
+  const hasTx = summary.status === 'fulfilled' && summary.value && (summary.value.count || 0) > 0;
+  const hasScore = score.status === 'fulfilled';
+  card.classList.toggle('hidden', hasTx && hasScore);
 }
 
 function renderScore(s) {
+  setScoreEmpty(!s || s.score == null);
   setGauge(s.score);
   setRisk(s.risk_level, '#score-risk', '#score-risk-lg');
   const model = s.model_version ? `Model: ${s.model_version}` : 'Qoidaviy (rule-based) reyting';
@@ -692,7 +705,7 @@ function renderScoreBands(score) {
 function renderMiniTransactions(items) {
   const box = $('#mini-transactions');
   if (!items.length) {
-    box.innerHTML = '<div class="empty-state">Tranzaksiyalar yo\'q</div>';
+    box.innerHTML = `<div class="empty-state">Tranzaksiyalar yo'q — <a href="#" onclick="switchView('transactions');return false;">birinchi tranzaksiyani qo'shing</a> (yoki CSV import).</div>`;
     return;
   }
   // items arrive via txnChronological() → newest at the END of the array, so we
@@ -782,6 +795,12 @@ async function recalculate(event) {
   } finally {
     btn.disabled = false;
   }
+}
+
+/* Phase 6: show/hide the "ball hali hisoblanmagan" empty-state in the score hero. */
+function setScoreEmpty(show) {
+  const el = $('#score-empty');
+  if (el) el.classList.toggle('hidden', !show);
 }
 
 /* ---------- score factors + what-if simulator ---------- */
@@ -1263,7 +1282,7 @@ function renderReport(r) {
             <span class="mr-s">${f.subscore}/100</span>
           </div>`).join('')}</div>` : ''}`;
     } else {
-      scoreBox.innerHTML = '<div class="empty-state">Ball hali hisoblanmagan.</div>';
+      scoreBox.innerHTML = `<div class="empty-state">Ball hali hisoblanmagan. <a href="#" onclick="switchView('score');return false;">Kredit ball</a> bo'limida «Ballni yangilash» tugmasini bosing.</div>`;
     }
   }
   renderScoreChange($('#report-score-change'), sc.change);
@@ -1642,7 +1661,11 @@ async function uploadCsv() {
 function renderTransactions(items) {
   const box = $('#transactions-list');
   if (!items.length) {
-    box.innerHTML = '<div class="empty-state">Hech qanday tranzaksiya topilmadi</div>';
+    box.innerHTML = `<div class="empty-state">Hech qanday tranzaksiya topilmadi.<br>
+      <button type="button" class="btn btn-primary btn-sm mt" onclick="openTxModal()">+ Yangi tranzaksiya</button>
+      <span class="muted"> yoki </span>
+      <button type="button" class="btn btn-outline btn-sm mt" data-goto="transactions">CSV import</button>
+    </div>`;
     return;
   }
   box.innerHTML = items.map((t) => {
@@ -2152,8 +2175,24 @@ function init() {
     switchView(n.dataset.view);
   }));
 
-  /* Faza 2.2: quick-link tugmalari (score va financial-profile view'laridagi [data-goto]). */
-  $$('[data-goto]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.goto)));
+  /* Phase 2.2 + Phase 6: quick-link tugmalari ([data-goto]) — delegated so
+     statik VA dinamik render qilingan tugmalar ham ishlaydi. */
+  document.addEventListener('click', (e) => {
+    const goto = e.target.closest('[data-goto]');
+    if (goto) switchView(goto.dataset.goto);
+  });
+
+  /* Phase 6: dismissible closed-beta banner. */
+  const betaBanner = $('#beta-banner');
+  if (betaBanner) {
+    const BETA_BANNER_LS = 'tml_beta_banner_dismissed';
+    if (localStorage.getItem(BETA_BANNER_LS) === '1') betaBanner.classList.add('hidden');
+    const betaDismiss = $('#beta-banner-dismiss');
+    if (betaDismiss) betaDismiss.addEventListener('click', () => {
+      localStorage.setItem(BETA_BANNER_LS, '1');
+      betaBanner.classList.add('hidden');
+    });
+  }
 
   $('#btn-recalc').addEventListener('click', recalculate);
   $('#btn-recalc-lg').addEventListener('click', recalculate);
@@ -3303,7 +3342,9 @@ async function loadIslamicContracts() {
   try {
     const r = await API.get(url);
     if (!r.items.length) {
-      box.innerHTML = '<div class="empty-state">Hozircha shartnoma loyihasi yo\'q. Kalkulyatorda hisoblab, «Loyiha sifatida saqlash» tugmasini bosing.</div>';
+      box.innerHTML = `<div class="empty-state">Hozircha shartnoma loyihasi yo'q. Kalkulyatorda hisoblab, «Loyiha sifatida saqlash» tugmasini bosing.<br>
+        <button type="button" class="btn btn-outline btn-sm mt" onclick="document.getElementById('murabaha-calculator').scrollIntoView({behavior:'smooth'})">🧮 Murabaha kalkulyatori</button>
+      </div>`;
       return;
     }
     box.innerHTML = r.items.map((c) => renderIslamicContractRow(c, isAdmin)).join('');

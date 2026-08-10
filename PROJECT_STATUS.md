@@ -6,6 +6,7 @@
 > Faza 2.1 (Financial Profile aggregate) va Faza 2.2 (Score UX + Profile UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Faza 5 (Islamic Finance Foundation — backend + SPA UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Phase 5 (Governance workflow — status machine + audit trail) yakuni bilan yangilangan. Sana: 2026-08-09.
+> Phase 6 (Closed beta polish — banner/disclaimers, onboarding, empty-states, `/stats`, docs) yakuni bilan yangilangan. Sana: 2026-08-10.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -292,8 +293,8 @@ recommendations, ml, profile + auth view.
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
-- **Total: 451** | **Passed: 451** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
-- Vaqt: ~137 soniya (0:02:17) — Phase 5 (Governance workflow) yakuni, 2026-08-09
+- **Total: 462** | **Passed: 462** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~820 soniya (0:13:40) — Phase 6 (Closed beta polish) yakuni, 2026-08-10
 - 21 unit test fayli + 11 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
   score alerts, recommendation engine, ML (features, metrics, selection, woe,
@@ -304,6 +305,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 - Faza 5 qo'shimchasi: 420 → **425 passed** (+5 static frontend testi)
 - Pre-Phase-5 yopilish (2026-08-09): 425 → **427 passed** (+1 static forecast disclaimer, +1 shariah-candidate loan service)
 - Phase 5 (Governance workflow, 2026-08-09): 427 → **451 passed** (+16 unit `test_contract_governance.py`, +6 integration `test_islamic_governance_module.py`, +2 static frontend)
+- Phase 6 (Closed beta polish, 2026-08-10): 451 → **462 passed** (+6 static frontend banner/onboarding DOM + JS hook'lar, +5 `tests/test_seed_demo.py` kelajak-sanali ma'lumot bermaslik + realism)
 - Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
 - 252 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
   deprecation) — jiddiy emas
@@ -328,7 +330,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 | ~~HIGH~~ ✅ | README yangilandi (Faza 1): budgets/loans/exports/debts/savings/sms/zakat/net-worth endpointlari, test soni 299, Docker 3.13-slim |
 | ~~MEDIUM~~ ✅ | CSV import frontend UI qo'shildi (Faza 1): file-input + natija/tarix paneli + shablon |
 | **MEDIUM** | `ml_artifacts/` da 3 artifact, registry'da 1 yozuv — 2 orphan fayl (Faza 1.5 rejasi) |
-| **MEDIUM** | Telegram bot TODO'lar: `admin.py:50` stats DB dan, `drift.py:83` alert tarixi DB dan |
+| **MEDIUM** | Telegram bot TODO: `/stats` bajarildi (Phase 6, real DB count'lar); `drift.py` alert tarixi DB dan — hali ochiq |
 | ~~LOW~~ ✅ | `loadSMS` duplikati va eskirgan CSV matni tozalandi (Faza 1) |
 | **LOW** | Pydantic `model_*` warninglari, joblib/numpy deprecation (cosmetic) |
 | **LOW** | Coverage hisoboti yo'q |
@@ -418,7 +420,7 @@ Faza 1 — **STABILITY + LOANS DECISION + DOCS + CSV UI** — yakunlandi.
 1. `loans` jadvali hali ham "eski riba modeli" — hech qanday kredit mahsulot
    yo'q; strategik yo'nalish (halal) uchun bosim oshmoqda → Faza 4–5 rejada.
 2. Passport PII ochiq matnda (faqat policy) — encryption keyingi fazalarda.
-3. ML orphan-artifacts va Telegram bot DB TODO'lari ochiq (MEDIUM).
+3. ML orphan-artifacts va Telegram bot `drift.py` alert-tarixi TODO'lari ochiq (MEDIUM).
 4. Frontend E2E brauzer testi (Playwright/Puppeteer) hali avtomatlashtirilmagan.
 
 ## 18. Phase 3 Progress (2026-08-08)
@@ -504,3 +506,19 @@ moliyalashtirish EMAS**. PATH A buzilmadi, marketplace/money movement boshlamadi
    1.5 Credit Builder yo'l xaritasi, 3.1 SHAP barcha modellar,
    4.2 Shariah omili score modelida (rule-v2), 6.3 Musharakah/Mudarabah,
    jonli marketplace/approval.
+
+### 20.3 Phase 6 — Closed beta polish (2026-08-10)
+
+> Cheklangan closed beta (do'stlar/invited) uchun xavfsizlik va tushunarlilik.
+> Marketplace yoki real moliyalashtirish qo'shilmadi (PATH A saqlanadi).
+
+| Band | Holat | Natija |
+|---|---|---|
+| Global beta banner | ✅ DONE | Dismissible `#beta-banner` (localStorage persist) har view'da ko'rinadi; yagona disclaimer: **litsenziyali kredit byuro balli emas**, financing readiness / `approved_sim` **bank tasdig'i emas**, Zakot/Murabaha/Ijara **ta'limiy**. Mavjud disclaimers birlashtirildi |
+| Auth + demo eslatmalari | ✅ DONE | `demo-hint-note` (demo hisoblar faqat ko'rgazma) + `beta-note` login/register ekranida |
+| Onboarding checklist | ✅ DONE | `#onboarding-card` yangi foydalanuvchilarga 4 qadamli CTA; tranzaksiya VA ball mavjud bo'lgach yashirinadi (`maybeShowOnboarding`); `[data-goto]` tugmalari delegated handler bilan ishlaydi (dinamik render ham) |
+| Empty-state CTA'lar | ✅ DONE | `#score-empty` hero'dagi "Ballni yangilash" yo'riqnomasi; tranzaksiyalar/mini-list/CSV, report scoreBox, islamic contracts bo'sh holatlari yo'naltiradi |
+| Telegram `/stats` | ✅ DONE | Placeholder o'rniga real DB count'lar: users, transactions, credit_scores, models, bugungi predictlar; DB xatoligida bot ishdan chiqmaydi (try/except + `esc`) |
+| Docs | ✅ DONE | `docs/CLOSED_BETA_CHECKLIST.md` (invite oldi runbook), `docs/CLOSED_BETA_USER_GUIDE.md` (uz user guide), `SECURITY.md` closed-beta bo'limi, `SUPPORT_EMAIL` config + `.env.example`, CORS prod eslatmasi |
+| Tests | ✅ DONE | 451 → **462 passed** (+6 static frontend banner/onboarding DOM+JS, +5 `tests/test_seed_demo.py`): `node --check` toza; to'liq `pytest -q` jonli PG bilan 0:13:40 |
+| Limitat. | — | Hali ochiq: Security Center UI, Musharakah/Mudarabah, Ijara buyout, `drift.py` alert-tarixi DB, jonli marketplace/approval |

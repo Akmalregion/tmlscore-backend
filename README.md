@@ -4,6 +4,13 @@ AI-powered financial intelligence and credit scoring platform.
 
 > 📐 Architecture, module map and roadmap: see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
+> 🧪 **Phase 6 — closed beta polish** (limited beta for invited users). TML Score
+> is **not** a licensed credit bureau or a lender — every number on the site is
+> a demo/educational indicator, never a bank approval or an offer. Before
+> inviting a batch, run **[CLOSED_BETA_CHECKLIST.md](docs/CLOSED_BETA_CHECKLIST.md)**;
+> users get **[CLOSED_BETA_USER_GUIDE.md](docs/CLOSED_BETA_USER_GUIDE.md)**. Set
+> `SUPPORT_EMAIL` in `.env` so the support contact shows up in the docs.
+
 ## 🚀 Features
 
 - **Foundation** ✅
@@ -264,6 +271,18 @@ API: `http://localhost:8000` · Docs: `http://localhost:8000/docs`.
 pytest tests -v
 ```
 
+Full suite: **462 passed / 0 failed / 0 errors** (includes live PostgreSQL
+integration tests; ~14 min). Static frontend tests cover the closed-beta
+banner/onboarding DOM hooks; `tests/test_seed_demo.py` guards the demo seed
+against future-dated transactions.
+
+## 📡 Monitoring (light)
+
+- `GET /health` — DB connectivity check (503 when the DB is down).
+- Telegram admin bot: `/stats` reports **real DB counts** (users, transactions,
+  credit scores, models, today's AI predictions) for closed-beta observability;
+  `/drift` + `/models` for the ML pipeline. The bot is optional (no token = skipped).
+
 ## 📡 Main endpoints
 
 | Method | Path                     | Description                                   |
@@ -415,7 +434,7 @@ with draft contracts, SPA "Islomiy moliya" view) ✅, the Pre-Phase-5 close
 and Phase 5 (Governance workflow — internal simulated review: status machine
 draft → submitted → under_review → approved_sim | rejected + cancelled, admin
 review queue, immutable audit trail, reject note required) ✅
-complete. Full test suite passing (**451 tests**); quick-start demo + seed
+complete. Full test suite passing (**462 tests**); quick-start demo + seed
 scripts added, Docker image pinned to the tested Python 3.13 runtime.
 
 ### Phase 3 — beta polish (2026-08-08)
@@ -455,4 +474,26 @@ scripts added, Docker image pinned to the tested Python 3.13 runtime.
 > `GET /loans/eligibility` stays a read-only financing-readiness estimate that also
 > reports `is_halal_candidate` (informational only — not a Shariah ruling). The
 > score view's forecast is labelled "taxminiy — kafolat emas".
+
+### Phase 6 — closed beta polish (2026-08-10)
+
+- **Global dismissible beta banner** — every screen carries the unified
+  disclaimer: TML Score is **not** a licensed credit-bureau score; financing
+  readiness / `approved_sim` are **not** bank approvals; Zakat/Murabaha/Ijara
+  tools are **educational**. Dismissal is persisted in `localStorage`.
+- **Auth screen notes** — demo-account hint (`Demo1234!`) + "🧪 Closed beta"
+  note at login/register.
+- **Onboarding checklist card** — fresh users (no transactions and/or no score
+  yet) see 4 next steps on the dashboard; the card hides once both exist.
+- **Empty-state CTAs** — score hero explains "ballni yangilash", transactions
+  empty states link to add/CSV-import, report + Islamic contracts empty states
+  guide the user.
+- **Telegram `/stats`** — now reports real DB counts (users, transactions,
+  credit scores, models, today's AI predictions) instead of a placeholder.
+- **Docs** — `docs/CLOSED_BETA_CHECKLIST.md` (pre-invite runbook) +
+  `docs/CLOSED_BETA_USER_GUIDE.md` (user-facing, uz); `SUPPORT_EMAIL` config +
+  CORS "no `*` in prod" note.
+- **Tests** — 451 → **462 passed** (+6 static frontend banner/onboarding DOM +
+  JS hooks, +5 `tests/test_seed_demo.py` no-future-dates/realism guards).
+
 
