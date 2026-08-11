@@ -98,3 +98,32 @@ friends/invited users, not a public launch.
 - **Support contact** is configured via `SUPPORT_EMAIL` (see
   `.env.example`) and published in the beta user guide.
 - Full pre-launch checklist: `docs/CLOSED_BETA_CHECKLIST.md`.
+
+## 7. Public launch (Phase 7)
+
+Posture for the **open public launch** (v1).
+
+- **`COLLECT_PASSPORT=false` (production default).** v1 does **not** collect
+  passport data: the register UI stops asking for it and the API guard
+  (`_passport_to_store` in `app/crud/user.py`) drops any passport value on
+  create/update/patch. The column stays `NULLABLE` (migration
+  `m1n2o3p4q5r6`), so pre-existing rows are preserved; values are surfaced only
+  to the owner (`/users/me`) and admins, and must never be logged or exported.
+- **`DEMO_MODE=false` (production default).** Demo chips are hidden on the
+  login screen and `scripts/seed_demo.py` refuses to run via
+  `ensure_seed_allowed()`. The SPA learns the live flags from the auth-free
+  `GET /meta` endpoint instead of baking them into static assets.
+- **Swagger docs are disabled in production** — `/docs` and `/redoc` return
+  404 when `APP_ENV=production`.
+- **`GET /meta` is public and minimal** — `app_env`, `demo_mode`,
+  `collect_passport`, `support_email`, `app_version`. No user data, no
+  secrets, no internal version strings.
+- **Public legal pages** `/terms` and `/privacy` are served from
+  `app/static/legal/` (draft placeholders until legal review). The SPA links
+  to them from the auth note + auth footer.
+- **Drift alert history is bounded** — `append_drift_history` keeps the latest
+  20 records; the Telegram `/alerts` command shows the latest 10.
+- **Container healthcheck** — the compose `api` service probes
+  `/health` every 30s (curl ships in the image).
+- Pre-launch checklist: `docs/E2E_CHECKLIST.md`; deployment:
+  `docs/OPS_RUNBOOK.md`.

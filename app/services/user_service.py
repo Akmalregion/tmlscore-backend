@@ -25,7 +25,7 @@ def find_user_by_email(db: Session, email: str):
     return get_user_by_email(db, email)
 
 
-def find_existing_user(db: Session, email: str, passport_number: str):
+def find_existing_user(db: Session, email: str, passport_number: str | None):
     return get_user_by_email_or_passport(db, email, passport_number)
 
 
@@ -33,7 +33,7 @@ def find_existing_user_for_update(
     db: Session,
     user_id: int,
     email: str,
-    passport_number: str,
+    passport_number: str | None,
 ):
     return get_user_by_email_or_passport(
         db,

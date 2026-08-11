@@ -45,6 +45,13 @@ services:
       REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
+    healthcheck:
+      # Dockerfile image ships curl; /health is a DB-free liveness endpoint.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     volumes:
       - uploads_data:/app/uploads
       # Persist trained ML artifacts across container recreations

@@ -56,11 +56,19 @@ async def lifespan(app: FastAPI):
     await stop_bot()
 
 
+# Interactive API docs are a developer convenience; public production hides
+# them (and the OpenAPI schema) to shrink the attack surface. The SPA and all
+# tests keep working because nothing depends on /docs at runtime.
+_DOCS_ENABLED = settings.APP_ENV != "production"
+
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
     debug=settings.DEBUG,
     lifespan=lifespan,
+    docs_url="/docs" if _DOCS_ENABLED else None,
+    redoc_url="/redoc" if _DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if _DOCS_ENABLED else None,
 )
 
 class NoCacheStaticMiddleware(BaseHTTPMiddleware):
@@ -169,4 +177,37 @@ def health(response: Response):
     except Exception as e:  # noqa: BLE001 - health probe must never raise
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "unavailable", "database": "disconnected", "error": str(e)}
+
+
+@app.get("/meta")
+def meta():
+    """Public, auth-free metadata the SPA uses to adapt the UI.
+
+    - ``app_env`` — 'development' | 'production'.
+    - ``demo_mode`` — False hides the demo-account chips and the "demo" badge
+      on public deployments.
+    - ``collect_passport`` — False hides the passport field in registration
+      (Phase 7 public-launch PII policy).
+    - ``support_email`` — published support contact.
+    - ``app_version`` — release version (matches the FastAPI ``version``).
+    """
+    return {
+        "app_env": settings.APP_ENV,
+        "demo_mode": settings.DEMO_MODE,
+        "collect_passport": settings.COLLECT_PASSPORT,
+        "support_email": settings.SUPPORT_EMAIL,
+        "app_version": app.version,
+    }
+
+
+@app.get("/terms", include_in_schema=False)
+def terms_page():
+    """Draft public Terms of Service page (Phase 7 legal placeholder)."""
+    return FileResponse(os.path.join(STATIC_DIR, "legal", "terms.html"))
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page():
+    """Draft public Privacy Policy page (Phase 7 legal placeholder)."""
+    return FileResponse(os.path.join(STATIC_DIR, "legal", "privacy.html"))
 

@@ -17,7 +17,10 @@ class UserBase(BaseModel):
     )
     phone: str = Field(..., min_length=7, max_length=30)
     birth_date: date
-    passport_number: str = Field(..., min_length=5, max_length=20)
+    # Optional since Phase 7: public launch can turn passport collection off
+    # (COLLECT_PASSPORT=false) so registration never asks for this PII field.
+    # The default remains required for closed-beta compatibility.
+    passport_number: str | None = Field(default=None, min_length=5, max_length=20)
     monthly_income: int = Field(..., ge=0)
     employment_status: str = Field(..., min_length=2, max_length=50)
 

@@ -20,7 +20,13 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     phone: Mapped[str] = mapped_column(String(30))
     birth_date: Mapped[date] = mapped_column(Date)
-    passport_number: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    # PII. Public-launch policy (Phase 7): when COLLECT_PASSPORT=false the API
+    # never stores a passport number, so the column is nullable. Dev/demo keeps
+    # populating it. Multiple NULLs are allowed in PostgreSQL/SQLite unique
+    # indexes, so the unique constraint stays safe for passport-less users.
+    passport_number: Mapped[str | None] = mapped_column(
+        String(20), unique=True, index=True, nullable=True
+    )
     monthly_income: Mapped[int] = mapped_column(BigInteger)
     employment_status: Mapped[str] = mapped_column(String(50))
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)

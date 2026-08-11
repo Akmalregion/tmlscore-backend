@@ -78,14 +78,68 @@ async def cmd_drift(message: Message, command: CommandObject) -> None:
 
 
 @router.message(Command("alerts"))
-async def cmd_alerts(message: Message) -> None:
-    """Show recent drift alerts."""
-    # TODO: Implement alert history from DB
+async def cmd_alerts(message: Message, command: CommandObject) -> None:
+    """Show recent drift alerts from the lightweight alert-history store.
+
+    Every ``drift_report`` run appends one bounded snapshot to
+    ``ml_models.metrics["drift_history"]``, so this command lists the last ten
+    snapshots (version, PSI, status, scored rows, time) without a new table.
+    """
+    version = command.args.strip() if command.args else None
+
+    db = SessionLocal()
+    try:
+        if version:
+            model = db.scalar(
+                select(MLModel).where(MLModel.version == version)
+            )
+            if model is None:
+                await message.answer(
+                    f"❌ <code>{version}</code> modeli topilmadi. "
+                    "Avval <code>/models</code> buyrug'i bilan versiyani tekshiring."
+                )
+                return
+            models = [model]
+        else:
+            models = db.scalars(
+                select(MLModel).order_by(MLModel.id.desc()).limit(1)
+            ).all()
+            if not models:
+                await message.answer(
+                    "❌ Hech qanday model topilmadi. Avval <code>/retrain</code> buyrug'i bilan model o'qiting."
+                )
+                return
+    finally:
+        db.close()
+
+    history: list[dict] = []
+    for model in models:
+        entries = (model.metrics or {}).get("drift_history") or []
+        history.extend(entries)
+    # Newest first, bounded to the most recent 10 alerts.
+    history = sorted(history, key=lambda e: e.get("scored_at", ""), reverse=True)[:10]
+
+    if not history:
+        await message.answer(
+            "🚨 <b>Drift Alertlar Tarixi</b>\n\n"
+            "📭 Hozircha drift hisoboti yozilgan emas.\n\n"
+            "Qachon <code>/drift</code> buyrug'i ishga tushsa, natija shu tarixga "
+            "qo'shiladi (oxirgi 20 tasi saqlanadi)."
+        )
+        return
+
+    status_emoji = {"good": "✅", "monitor": "🟡"}.get
+    lines = []
+    for entry in history:
+        emoji = status_emoji(entry.get("status", ""), "🔴")
+        lines.append(
+            f"{emoji} <code>{entry.get('version', '?')}</code> — PSI "
+            f"<code>{entry.get('psi', 0):.4f}</code> ({entry.get('status', '?')}) · "
+            f"{entry.get('scored_rows', 0)} ta user · {entry.get('scored_at', '?')}"
+        )
+
     await message.answer(
-        "🚨 <b>Drift Alertlar Tarixi</b>\n\n"
-        "⚠️ <i>Hozircha implementatsiya qilinmagan.</i>\n\n"
-        "Kelajakda quyidagilar ko'rsatiladi:\n"
-        "• Oxirgi 10 ta drift alert\n"
-        "• Har birida: version, PSI, status, vaqt\n"
-        "• Filtrlash imkoniyati (version, status, sana)"
+        "🚨 <b>Drift Alertlar Tarixi</b> (oxirgi 10 ta)\n\n"
+        + "\n".join(lines)
+        + "\n\n<i>To'liq PSI hisoboti uchun: <code>/drift</code></i>"
     )

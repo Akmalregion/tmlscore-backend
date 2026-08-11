@@ -111,6 +111,53 @@ const API = {
   del: (p) => api('DELETE', p),
 };
 
+/* ---------- public-launch metadata (/meta) ---------- */
+/* Phase 7: the SPA adapts itself to the deployment via the auth-free /meta
+   endpoint instead of baking demo/collect-passport decisions into static
+   assets. If the fetch fails (offline / proxy / older backend), the defaults
+   match the closed-beta behaviour so nothing silently breaks. */
+const META = {
+  app_env: 'development',
+  demo_mode: true,
+  collect_passport: true,
+  support_email: '',
+};
+
+async function loadMeta() {
+  try {
+    const m = await API.get('/meta');
+    META.app_env = m.app_env || META.app_env;
+    META.demo_mode = m.demo_mode !== false;
+    META.collect_passport = m.collect_passport !== false;
+    META.support_email = m.support_email || '';
+  } catch (_) {
+    /* defaults stand */
+  }
+  applyMetaUi();
+}
+
+function applyMetaUi() {
+  // Demo chips are dev/eval only — hidden on public deployments.
+  if (!META.demo_mode) {
+    const demoHint = $('#demo-hint');
+    if (demoHint) demoHint.classList.add('hidden');
+  }
+  // v1 public-launch PII policy: no passport collection -> hide the field.
+  if (!META.collect_passport) {
+    const passportField = $('#passport-field');
+    if (passportField) passportField.classList.add('hidden');
+  }
+  // "Closed beta" wording is wrong on a public deployment.
+  if (META.app_env === 'production') {
+    const betaBanner = $('#beta-banner');
+    if (betaBanner) betaBanner.classList.add('hidden');
+    $$('.beta-note').forEach((n) => n.classList.add('hidden'));
+  }
+  // Support contact from config, shown in the auth legal footer.
+  const supportEl = $('#auth-support-email');
+  if (supportEl) supportEl.textContent = META.support_email ? ' · ' + META.support_email : '';
+}
+
 /* ---------- theme (kun/tun rejimi) ---------- */
 const THEME_KEY = 'tml_theme';
 const THEME_LS = {
@@ -251,7 +298,7 @@ async function submitRegister(e) {
     email: data.get('email').trim(),
     phone: data.get('phone').trim(),
     birth_date: data.get('birth_date'),
-    passport_number: data.get('passport_number').trim(),
+    passport_number: META.collect_passport ? data.get('passport_number').trim() : undefined,
     monthly_income: Number(data.get('monthly_income')),
     employment_status: data.get('employment_status'),
     password: data.get('password'),
@@ -2161,6 +2208,7 @@ function init() {
   }));
 
   $$('.chip[data-demo]').forEach((chip) => chip.addEventListener('click', () => {
+    if (!META.demo_mode) return;
     $('#login-email').value = chip.dataset.demo;
     $('#login-password').value = 'Demo1234!';
     toast('Demo hisob to\'ldirildi — "Kirish" tugmasini bosing', 'info');
@@ -3419,6 +3467,7 @@ document.addEventListener('DOMContentLoaded', () => {
   applyTheme(THEME_LS.get());
   setLanguage(LANG_LS.get());
   init();
+  loadMeta(); // Phase 7: adapt UI to /meta (demo/passport flags) — non-blocking.
   if (!TOKENS.access) return;
   API.get('/auth/me')
     .then((me) => {

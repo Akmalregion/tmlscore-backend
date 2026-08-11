@@ -7,6 +7,7 @@
 > Faza 5 (Islamic Finance Foundation — backend + SPA UI) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Phase 5 (Governance workflow — status machine + audit trail) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Phase 6 (Closed beta polish — banner/disclaimers, onboarding, empty-states, `/stats`, docs) yakuni bilan yangilangan. Sana: 2026-08-10.
+> Phase 7 (Public-launch readiness — demo/passport flags, `/meta`, legal pages, prod `/docs` off) yakuni bilan yangilangan. Sana: 2026-08-10.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -42,7 +43,7 @@ Faqat repozitoriyada tasdiqlangan texnologiyalar:
 | Til | Python | 3.13 (requires-python >=3.13) | `venv` — CPython 3.13 |
 | Web framework | FastAPI | 0.138.2 | + uvicorn 0.49.0 |
 | Validation | Pydantic / pydantic-settings | 2.13.4 / 2.14.2 | `app/core/config.py` |
-| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 13 migratsiya, head da |
+| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 14 migratsiya, head da (`m1n2o3p4q5r6` — passport NULLABLE) |
 | DB | PostgreSQL | 16 (Docker) | Jonli: localhost:5432/tmlscore |
 | Cache/rate-limit | Redis | 7 (Docker) | Jonli: ishlayapti (PING OK) |
 | Auth | python-jose + pwdlib | 3.5.0 / 0.3.0 | JWT HS256 + Argon2 |
@@ -293,9 +294,9 @@ recommendations, ml, profile + auth view.
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
-- **Total: 462** | **Passed: 462** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
-- Vaqt: ~820 soniya (0:13:40) — Phase 6 (Closed beta polish) yakuni, 2026-08-10
-- 21 unit test fayli + 11 integration test fayli
+- **Total: 480** | **Passed: 480** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+- Vaqt: ~750 soniya (0:12:29) — Phase 7 (Public-launch readiness) yakuni, 2026-08-10
+- 22 unit test fayli + 11 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
   score alerts, recommendation engine, ML (features, metrics, selection, woe,
   scorecard, artifact paths), budget, card, debt, savings, loan, export, sms,
@@ -306,6 +307,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 - Pre-Phase-5 yopilish (2026-08-09): 425 → **427 passed** (+1 static forecast disclaimer, +1 shariah-candidate loan service)
 - Phase 5 (Governance workflow, 2026-08-09): 427 → **451 passed** (+16 unit `test_contract_governance.py`, +6 integration `test_islamic_governance_module.py`, +2 static frontend)
 - Phase 6 (Closed beta polish, 2026-08-10): 451 → **462 passed** (+6 static frontend banner/onboarding DOM + JS hook'lar, +5 `tests/test_seed_demo.py` kelajak-sanali ma'lumot bermaslik + realism)
+- Phase 7 (Public-launch readiness, 2026-08-10): 462 → **480 passed** (0:12:29): +14 unit `tests/test_public_launch.py` (`/meta`/legal/docs/drift/seed-guard/migratsiya), +3 static frontend Phase 7 DOM id'lar + JS hook'lar + cache-bust, +1 integration `COLLECT_PASSPORT=false` register
 - Coverage o'lchovi yo'q (pytest-cov sozlanmagan)
 - 252 warning (asosan pydantic `model_*` protected-namespace + joblib/numpy
   deprecation) — jiddiy emas
@@ -522,3 +524,26 @@ moliyalashtirish EMAS**. PATH A buzilmadi, marketplace/money movement boshlamadi
 | Docs | ✅ DONE | `docs/CLOSED_BETA_CHECKLIST.md` (invite oldi runbook), `docs/CLOSED_BETA_USER_GUIDE.md` (uz user guide), `SECURITY.md` closed-beta bo'limi, `SUPPORT_EMAIL` config + `.env.example`, CORS prod eslatmasi |
 | Tests | ✅ DONE | 451 → **462 passed** (+6 static frontend banner/onboarding DOM+JS, +5 `tests/test_seed_demo.py`): `node --check` toza; to'liq `pytest -q` jonli PG bilan 0:13:40 |
 | Limitat. | — | Hali ochiq: Security Center UI, Musharakah/Mudarabah, Ijara buyout, `drift.py` alert-tarixi DB, jonli marketplace/approval |
+
+### 20.4 Phase 7 — Public-launch readiness (2026-08-10)
+
+> Open public launch (v1) uchun tayyorlik. PATH A saqlanadi — marketplace yoki
+> real funding qo'shilmadi. Test soni: **480 passed** (0 failed / 0 errors,
+> 0:12:29, jonli PG bilan).
+
+| Band | Holat | Natija |
+|---|---|---|
+| Config flags | ✅ DONE | `DEMO_MODE` + `COLLECT_PASSPORT` (`app/core/config.py`; default `true`, prod'da `false`). `.env.example`'da izohli qatorlar + CORS prod eslatmasi |
+| Passport-nullable | ✅ DONE | Migratsiya `m1n2o3p4q5r6` — `users.passport_number` NULLABLE (eski qatorlar saqlanadi). v1 PII siyosati: yangi foydalanuvchilardan passport YIG'ILMAYDI |
+| API guard | ✅ DONE | `_passport_to_store()` `app/crud/user.py` — `COLLECT_PASSPORT=false` da create/update/patch'da passport qiymati tashlab yuboriladi |
+| `/meta` | ✅ DONE | Auth-free: `app_env`, `demo_mode`, `collect_passport`, `support_email`, `app_version`. SPA statik assetlarda flag saqlamaydi — `/meta` orqali moslashadi |
+| Legal sahifalar | ✅ DONE | `GET /terms`, `GET /privacy` — `app/static/legal/` draft sahifalar; SPA auth-note + auth-footer'da havolalar |
+| `/docs` prod | ✅ DONE | `APP_ENV=production` da `/docs` va `/redoc` → 404 (`_DOCS_ENABLED`) |
+| Drift history | ✅ DONE | `append_drift_history` — oxirgi 20 yozuv (eski siqiladi); Telegram `/alerts` oxirgi 10 ta ko'rsatadi |
+| Seed guard | ✅ DONE | `ensure_seed_allowed()` `scripts/seed_demo.py` — `DEMO_MODE=false` da ishni rad etadi (`--force` yo'q) |
+| Frontend | ✅ DONE | `loadMeta()` DOMContentLoaded'da `/meta`; `applyMetaUi()`: demo-chips / passport-field / beta-banner prod'da yashirinadi; `submitRegister` `collect_passport=false` da passport yubormaydi; auth-footer `/terms` `/privacy` + support email; cache-bust `?v=10` |
+| Infra | ✅ DONE | docker-compose `api` healthcheck (`curl /health`, 30s interval); `.env.example` yangi flaglar |
+| E2E | ✅ DONE | `scripts/e2e_browser_test.js` — `/meta` fetch + demo/passport visibility + `/terms` `/privacy` 200 + legal havolalar; demo login flow faqat `demo_mode=true` da |
+| Docs | ✅ DONE | `docs/OPS_RUNBOOK.md` (deploy runbook), `docs/E2E_CHECKLIST.md` (pre-launch gate), `SECURITY.md` §7 public-launch, README/ROADMAP yangilandi |
+| Tests | ✅ DONE | 462 → **480 passed** (0 failed / 0 errors, 0:12:29, jonli PG bilan): +14 unit `tests/test_public_launch.py` (`/meta` auth-free shape + secrets-yo'q, `/terms` `/privacy`, prod `/docs` 404, `_passport_to_store`, drift bounding, seed guard, migratsiya), +3 static frontend (Phase 7 DOM id'lar + JS hook'lar + cache-bust `?v=10`), +1 integration `COLLECT_PASSPORT=false` register |
+| Limitat. | — | Passport kolonnasi eski qatorlar uchun qoladi (shifrlash kelajakda); legal sahifalar draft — yuridik ko'rib chiqish kerak; `/meta` minimal — sensiv ma'lumot yo'q |

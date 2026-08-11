@@ -4,12 +4,14 @@ AI-powered financial intelligence and credit scoring platform.
 
 > 📐 Architecture, module map and roadmap: see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
-> 🧪 **Phase 6 — closed beta polish** (limited beta for invited users). TML Score
-> is **not** a licensed credit bureau or a lender — every number on the site is
-> a demo/educational indicator, never a bank approval or an offer. Before
-> inviting a batch, run **[CLOSED_BETA_CHECKLIST.md](docs/CLOSED_BETA_CHECKLIST.md)**;
-> users get **[CLOSED_BETA_USER_GUIDE.md](docs/CLOSED_BETA_USER_GUIDE.md)**. Set
-> `SUPPORT_EMAIL` in `.env` so the support contact shows up in the docs.
+> 🚀 **Phase 7 — public-launch readiness** (v1). The deployment is configured
+> via the auth-free **`GET /meta`** endpoint: `DEMO_MODE` and
+> `COLLECT_PASSPORT` tell the SPA whether to show demo accounts / ask for a
+> passport (both are `false` in production, and the API drops any passport data
+> when collection is off). Swagger `/docs` is **disabled in production**, and
+> legal pages live at `/terms` + `/privacy`. Pre-launch checklist:
+> **[E2E_CHECKLIST.md](docs/E2E_CHECKLIST.md)** · deployment:
+> **[OPS_RUNBOOK.md](docs/OPS_RUNBOOK.md)**.
 
 ## 🚀 Features
 
@@ -166,6 +168,17 @@ AI-powered financial intelligence and credit scoring platform.
   - Surrogate labels come from the transparent rule engine until real
     default/repayment data is available; swapping the label later requires no
     pipeline changes
+- **Public launch (Phase 7)** ✅
+  - `GET /meta` — auth-free deployment facts: `app_env`, `demo_mode`,
+    `collect_passport`, `support_email`, `app_version` (no user data)
+  - `DEMO_MODE` / `COLLECT_PASSPORT` flags drive the SPA: demo chips and the
+    passport field are hidden when the flag is off; the API **drops** any
+    passport value when `COLLECT_PASSPORT=false` (see `docs/SECURITY.md` §7)
+  - `GET /terms` / `GET /privacy` — public legal pages (draft until legal review)
+  - Swagger `/docs` + `/redoc` are **disabled in production**
+  - **Bounded drift alert history** — latest 20 records kept; Telegram
+    `/alerts` shows the latest 10
+  - `scripts/seed_demo.py` refuses to run when `DEMO_MODE=false`
 - **Password hashing** with Argon2 (`pwdlib`)
 - **Database migrations** via Alembic (additive & introspection-guarded — safe on populated DBs)
 - **Health check** endpoint with correct 503 status when DB is down
@@ -271,10 +284,11 @@ API: `http://localhost:8000` · Docs: `http://localhost:8000/docs`.
 pytest tests -v
 ```
 
-Full suite: **462 passed / 0 failed / 0 errors** (includes live PostgreSQL
-integration tests; ~14 min). Static frontend tests cover the closed-beta
-banner/onboarding DOM hooks; `tests/test_seed_demo.py` guards the demo seed
-against future-dated transactions.
+Full suite: **480 passed / 0 failed / 0 errors** (includes live PostgreSQL
+integration tests; ~13 min). Static frontend tests cover the closed-beta
+banner/onboarding DOM hooks and the Phase 7 `/meta` visibility wiring;
+`tests/test_seed_demo.py` guards the demo seed against future-dated
+transactions; `tests/test_public_launch.py` pins the public-launch surface.
 
 ## 📡 Monitoring (light)
 
@@ -434,7 +448,9 @@ with draft contracts, SPA "Islomiy moliya" view) ✅, the Pre-Phase-5 close
 and Phase 5 (Governance workflow — internal simulated review: status machine
 draft → submitted → under_review → approved_sim | rejected + cancelled, admin
 review queue, immutable audit trail, reject note required) ✅
-complete. Full test suite passing (**462 tests**); quick-start demo + seed
+and Phase 7 (Public-launch readiness — `DEMO_MODE`/`COLLECT_PASSPORT` flags +
+auth-free `/meta`, optional passport, legal pages, prod `/docs` off) ✅
+complete. Full test suite passing (**480 tests**); quick-start demo + seed
 scripts added, Docker image pinned to the tested Python 3.13 runtime.
 
 ### Phase 3 — beta polish (2026-08-08)
@@ -495,5 +511,27 @@ scripts added, Docker image pinned to the tested Python 3.13 runtime.
   CORS "no `*` in prod" note.
 - **Tests** — 451 → **462 passed** (+6 static frontend banner/onboarding DOM +
   JS hooks, +5 `tests/test_seed_demo.py` no-future-dates/realism guards).
+
+### Phase 7 — public-launch readiness (2026-08-10)
+
+- **Config flags** — `DEMO_MODE` + `COLLECT_PASSPORT` (prod: `false`). The SPA
+  adapts through the auth-free `GET /meta` endpoint (env, demo_mode,
+  collect_passport, support_email, app_version): demo chips, the passport
+  field and the "Closed beta" banner are hidden in production.
+- **PII policy** — `COLLECT_PASSPORT=false` means the API never stores a
+  passport even if the client sends one (`_passport_to_store` guard) and
+  `users.passport_number` is nullable (migration `m1n2o3p4q5r6`).
+- **Legal pages** — draft `GET /terms` + `GET /privacy` with auth-footer
+  links + support email; `/docs` and `/redoc` return 404 in production.
+- **Drift + seed safety** — bounded drift alert history (last 20, Telegram
+  `/alerts` shows 10); the demo seed is refused when `DEMO_MODE=false`
+  (`ensure_seed_allowed()`).
+- **Infra / E2E** — docker-compose `api` healthcheck; `docs/OPS_RUNBOOK.md`
+  (deploy runbook) + `docs/E2E_CHECKLIST.md` (pre-launch gate); `SECURITY.md`
+  §7; `scripts/e2e_browser_test.js` asserts `/meta`-driven UI visibility and
+  legal pages.
+- **Tests** — 462 → **480 passed** (+14 `tests/test_public_launch.py`, +3
+  static frontend `/meta` hooks, +1 integration `COLLECT_PASSPORT=false`).
+
 
 

@@ -329,3 +329,42 @@ def test_static_js_has_closed_beta_wiring():
     assert "Ball hali hisoblanmagan" in js.text
 
 
+def test_spa_has_phase7_public_launch_ui():
+    # Phase 7: the demo hint + passport field get ids so /meta can hide them,
+    # the auth footer carries the legal links + support contact, and the
+    # cache-busting version was bumped.
+    resp = client.get("/")
+    assert 'id="demo-hint"' in resp.text
+    assert 'id="passport-field"' in resp.text
+    assert 'id="passport-input"' in resp.text
+    assert 'id="auth-support-email"' in resp.text
+    assert 'href="/terms"' in resp.text
+    assert 'href="/privacy"' in resp.text
+    assert 'class="auth-legal"' in resp.text
+    assert "static/css/style.css?v=10" in resp.text
+    assert "static/js/app.js?v=10" in resp.text
+
+
+def test_spa_passport_field_is_optional_when_hidden():
+    # Hiding the passport field must never block form submission: the input is
+    # no longer `required`.
+    resp = client.get("/")
+    assert 'name="passport_number" placeholder="AA1234567"' in resp.text
+    assert 'name="passport_number" placeholder="AA1234567" required' not in resp.text
+
+
+def test_static_js_has_phase7_meta_wiring():
+    # Phase 7 JS hooks: /meta is loaded on DOMContentLoaded and drives the demo
+    # chips / passport field / beta banner visibility.
+    js = client.get("/static/js/app.js")
+    assert "const META" in js.text
+    assert "async function loadMeta" in js.text
+    assert "function applyMetaUi" in js.text
+    assert "loadMeta();" in js.text
+    assert "META.collect_passport" in js.text
+    assert "META.demo_mode" in js.text
+    assert "auth-support-email" in js.text
+    assert "passport-field" in js.text
+    assert "demo-hint" in js.text
+
+

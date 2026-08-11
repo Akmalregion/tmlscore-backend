@@ -8,6 +8,8 @@ Usage:
     $env:PYTHONPATH='.'; python scripts/seed_demo.py
 """
 
+import sys
+
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from random import Random
@@ -135,7 +137,30 @@ def _seed_transactions(db: Session, user: User, style: str, income: int, rng: Ra
             )
 
 
+def ensure_seed_allowed(app_env: str, demo_mode: bool, force: bool) -> None:
+    """Refuse to seed demo accounts in public-launch deployments.
+
+    Demo accounts share a public password (``Demo1234!``) and one of them is an
+    admin, so they must never exist in a public-launch environment. Blocked when
+    ``APP_ENV=production`` OR ``DEMO_MODE=false``. Raise SystemExit unless the
+    operator explicitly passes ``--force``.
+    """
+    if app_env == "production" and not force:
+        raise SystemExit(
+            "Refusing to seed demo accounts with APP_ENV=production.\n"
+            "Demo accounts share a public password and include an admin.\n"
+            "If you really need them (staging only), re-run with --force."
+        )
+    if not demo_mode and not force:
+        raise SystemExit(
+            "Refusing to seed demo accounts with DEMO_MODE=false.\n"
+            "Demo accounts share a public password and include an admin.\n"
+            "If you really need them, re-run with --force."
+        )
+
+
 def main() -> None:
+    ensure_seed_allowed(settings.APP_ENV, settings.DEMO_MODE, "--force" in sys.argv)
     Base.metadata.create_all(engine)
     db: Session = SessionLocal()
     try:

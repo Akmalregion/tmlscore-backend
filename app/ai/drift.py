@@ -26,6 +26,36 @@ class DriftNotAvailableError(Exception):
     """Raised when drift cannot be computed (no model / no base distribution)."""
 
 
+# Bounded length of the drift history kept inside ml_models.metrics.
+DRIFT_HISTORY_MAX_ENTRIES = 20
+
+
+def append_drift_history(
+    metrics: dict | None, report: dict, max_entries: int = DRIFT_HISTORY_MAX_ENTRIES
+) -> dict:
+    """Return a copy of ``metrics`` with the drift snapshot appended (bounded).
+
+    Pure helper (no DB) so the bounding rule is unit-testable. The persisted
+    list is ``drift_history`` — newest last — trimmed to ``max_entries`` rows.
+    This is the lightweight alert-history store for the Telegram ``/alerts``
+    command; it deliberately avoids a new table/migration.
+    """
+    metrics = dict(metrics or {})
+    history = list(metrics.get("drift_history") or [])
+    history.append(
+        {
+            "version": report["version"],
+            "model_type": report["model_type"],
+            "psi": report["psi"],
+            "status": report["status"],
+            "scored_rows": report["scored_rows"],
+            "scored_at": report["scored_at"].isoformat(),
+        }
+    )
+    metrics["drift_history"] = history[-max_entries:]
+    return metrics
+
+
 def _model_scores(db: Session, model: MLModel) -> list[float]:
     """P(low risk) for every scoreable user using the given artifact.
 
@@ -79,7 +109,7 @@ def drift_report(db: Session, *, version: str | None = None) -> dict:
     psi_value, bins = psi_distribution(
         scores, baseline.get("splits", []), baseline.get("props", [])
     )
-    return {
+    report = {
         "version": model.version,
         "model_type": model.model_type,
         "psi": round(psi_value, 6),
@@ -89,3 +119,9 @@ def drift_report(db: Session, *, version: str | None = None) -> dict:
         "bins": bins,
         "scored_at": datetime.now(timezone.utc),
     }
+    # Lightweight alert history: append to the registry row's metrics JSON so
+    # Telegram `/alerts` (and future monitoring dashboards) can list recent
+    # snapshots without a new table. Bounded and failure-tolerant.
+    model.metrics = append_drift_history(model.metrics, report)
+    db.commit()
+    return report

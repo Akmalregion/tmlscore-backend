@@ -73,41 +73,63 @@ async function main() {
   console.log('1. auth visible:', await evalJs(`!document.querySelector('#view-auth').classList.contains('hidden')`));
   console.log('2. Chart available:', await evalJs(`typeof window.Chart`));
 
-  // test demo chip fill
-  await evalJs(`document.querySelector('[data-demo="dilnoza.rahimova@demo.uz"]').click()`);
-  await sleep(500);
-  console.log('2b. demo chip fills:', await evalJs(`document.querySelector('#login-email').value`));
-
-  // fill demo low-risk account and submit
-  const fillOk = await evalJs(`(() => {
-    document.querySelector('#login-email').value = 'dilnoza.rahimova@demo.uz';
-    document.querySelector('#login-password').value = 'Demo1234!';
-    return true;
+  // ---- Phase 7: public-launch readiness checks (adapt to /meta) ----
+  const meta = await evalJs(`(async () => {
+    const r = await fetch('/meta');
+    return r.ok ? await r.json() : null;
   })()`);
-  console.log('3. filled creds:', fillOk);
+  console.log('2a. /meta:', meta ? JSON.stringify(meta) : 'FAILED');
+  console.log('2b. demo-hint visible (expect ' + (meta ? meta.demo_mode : '?') + '):',
+    await evalJs(`!document.querySelector('#demo-hint').classList.contains('hidden')`));
+  console.log('2c. passport field visible (expect ' + (meta ? meta.collect_passport : '?') + '):',
+    await evalJs(`!document.querySelector('#passport-field').classList.contains('hidden')`));
+  const termsStatus = await evalJs(`fetch('/terms').then(r => r.status)`);
+  const privacyStatus = await evalJs(`fetch('/privacy').then(r => r.status)`);
+  console.log('2d. /terms /privacy status:', termsStatus, privacyStatus);
+  console.log('2e. auth legal links:', await evalJs(
+    `Array.from(document.querySelectorAll('.auth-legal a')).map(a => a.getAttribute('href')).join(',')`));
+  const demoActive = meta ? meta.demo_mode : true;
 
-  await evalJs(`document.querySelector('#login-form').requestSubmit()`);
-  await sleep(4000);
+  if (demoActive) {
+    // test demo chip fill
+    await evalJs(`document.querySelector('[data-demo="dilnoza.rahimova@demo.uz"]').click()`);
+    await sleep(500);
+    console.log('3. demo chip fills:', await evalJs(`document.querySelector('#login-email').value`));
 
-  console.log('4. shell visible after login:', await evalJs(`!document.querySelector('#view-shell').classList.contains('hidden')`));
-  console.log('5. page title:', await evalJs(`document.querySelector('#page-title').textContent`));
-  console.log('6. stat-net:', await evalJs(`document.querySelector('#stat-net').textContent`));
-  console.log('7. gauge score:', await evalJs(`document.querySelector('#gauge-score').textContent`));
-  console.log('8. mini tx rows:', await evalJs(`document.querySelectorAll('#mini-transactions .mini-row').length`));
-  console.log('9. errors:', consoleErrors.length ? JSON.stringify(consoleErrors, null, 2) : 'NONE');
+    // fill demo low-risk account and submit
+    const fillOk = await evalJs(`(() => {
+      document.querySelector('#login-email').value = 'dilnoza.rahimova@demo.uz';
+      document.querySelector('#login-password').value = 'Demo1234!';
+      return true;
+    })()`);
+    console.log('4. filled creds:', fillOk);
 
-  // try navigating to transactions view
-  await evalJs(`document.querySelector('.nav-item[data-view="transactions"]').click()`);
-  await sleep(2000);
-  console.log('10. transactions view rows:', await evalJs(`document.querySelectorAll('#transactions-list .tx-row').length`));
+    await evalJs(`document.querySelector('#login-form').requestSubmit()`);
+    await sleep(4000);
 
-  // try ML predict
-  await evalJs(`document.querySelector('.nav-item[data-view="ml"]').click()`);
-  await sleep(1500);
-  await evalJs(`document.querySelector('#btn-predict-lg').click()`);
-  await sleep(3000);
-  console.log('11. prediction box:', (await evalJs(`document.querySelector('#ai-result-lg').innerText`)).replace(/\\s+/g, ' ').slice(0, 120));
-  console.log('12. errors after actions:', consoleErrors.length ? JSON.stringify(consoleErrors, null, 2) : 'NONE');
+    console.log('5. shell visible after login:', await evalJs(`!document.querySelector('#view-shell').classList.contains('hidden')`));
+    console.log('6. page title:', await evalJs(`document.querySelector('#page-title').textContent`));
+    console.log('7. stat-net:', await evalJs(`document.querySelector('#stat-net').textContent`));
+    console.log('8. gauge score:', await evalJs(`document.querySelector('#gauge-score').textContent`));
+    console.log('9. mini tx rows:', await evalJs(`document.querySelectorAll('#mini-transactions .mini-row').length`));
+    console.log('10. errors:', consoleErrors.length ? JSON.stringify(consoleErrors, null, 2) : 'NONE');
+
+    // try navigating to transactions view
+    await evalJs(`document.querySelector('.nav-item[data-view="transactions"]').click()`);
+    await sleep(2000);
+    console.log('11. transactions view rows:', await evalJs(`document.querySelectorAll('#transactions-list .tx-row').length`));
+
+    // try ML predict
+    await evalJs(`document.querySelector('.nav-item[data-view="ml"]').click()`);
+    await sleep(1500);
+    await evalJs(`document.querySelector('#btn-predict-lg').click()`);
+    await sleep(3000);
+    console.log('12. prediction box:', (await evalJs(`document.querySelector('#ai-result-lg').innerText`)).replace(/\\s+/g, ' ').slice(0, 120));
+    console.log('13. errors after actions:', consoleErrors.length ? JSON.stringify(consoleErrors, null, 2) : 'NONE');
+  } else {
+    console.log('DEMO_MODE=false (public-launch): demo login flow skipped.');
+    console.log('errors:', consoleErrors.length ? JSON.stringify(consoleErrors, null, 2) : 'NONE');
+  }
 
   ws.close();
   edge.kill();

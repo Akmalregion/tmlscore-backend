@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
+    # --- Public-launch flags (Phase 7) ---
+    # Demo accounts (@demo.uz) and the one-click demo chips are dev/eval only.
+    # Production deployments must set DEMO_MODE=false; the SPA then hides the
+    # demo chips and scripts refuse to seed demo accounts in production.
+    DEMO_MODE: bool = True
+    # Passport collection gate. v1 public-launch policy is "do not collect real
+    # passport data": with COLLECT_PASSPORT=false the API refuses to store a
+    # passport number and the register UI stops asking for one. The default
+    # stays True so the existing closed-beta behaviour is unchanged.
+    COLLECT_PASSPORT: bool = True
+
     # --- Email verification / password reset ---
     EMAIL_VERIFY_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 60  # 1 hour

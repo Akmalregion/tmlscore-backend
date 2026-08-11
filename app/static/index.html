@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/style.css?v=9">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
 </head>
 <body>
 
@@ -71,7 +71,7 @@
           <input id="login-password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
         </div>
         <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-btn">Kirish</button>
-        <div class="demo-hint">
+        <div class="demo-hint" id="demo-hint">
           <p class="demo-hint-title">✨ Demo hisoblar (parol: <b>Demo1234!</b>)</p>
           <div class="demo-btns">
             <button type="button" class="chip chip-admin" data-demo="aziz.karimov@demo.uz">Admin</button>
@@ -114,9 +114,9 @@
           </div>
         </div>
         <div class="form-grid">
-          <div class="field">
+          <div class="field" id="passport-field">
             <label>Pasport raqami</label>
-            <input type="text" name="passport_number" placeholder="AA1234567" required>
+            <input type="text" id="passport-input" name="passport_number" placeholder="AA1234567">
           </div>
           <div class="field">
             <label>Oylik daromad (so'm)</label>
@@ -145,8 +145,14 @@
           <input type="password" name="password2" minlength="8" placeholder="••••••••" required>
         </div>
         <button type="submit" class="btn btn-primary btn-block btn-lg" id="register-btn">Ro'yxatdan o'tish</button>
-        <p class="auth-note">Ro'yxatdan o'tish orqali xizmat shartlariga rozilik bildirasiz.</p>
+        <p class="auth-note">Ro'yxatdan o'tish orqali <a href="/terms" target="_blank" rel="noopener">xizmat shartlari</a> va <a href="/privacy" target="_blank" rel="noopener">maxfiylik siyosati</a>ga rozilik bildirasiz.</p>
       </form>
+      <div class="auth-legal">
+        <a href="/terms" target="_blank" rel="noopener">Xizmat shartlari</a>
+        <span class="auth-legal-sep">·</span>
+        <a href="/privacy" target="_blank" rel="noopener">Maxfiylik siyosati</a>
+        <span id="auth-support-email" class="auth-support"></span>
+      </div>
     </div>
   </div>
 </div>
@@ -1546,6 +1552,6 @@
 <div id="toasts" class="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="/static/js/app.js?v=9"></script>
+<script src="/static/js/app.js?v=10"></script>
 </body>
 </html>

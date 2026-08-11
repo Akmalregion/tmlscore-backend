@@ -214,6 +214,29 @@ Closed beta polish — cheklangan do'stlar/invited beta uchun xavfsiz va tushuna
   `SUPPORT_EMAIL` config, SECURITY.md closed-beta bo'limi, CORS prod eslatmasi.
 - ✅ Testlar: 451 → **462 passed** (+6 static frontend, +5 `tests/test_seed_demo.py`).
 
+### Phase 7 (2026-08-10 — BAJARILDI)
+
+Public-launch readiness (v1) — open launch uchun tayyorlik:
+- ✅ `DEMO_MODE` + `COLLECT_PASSPORT` flaglari (`app/core/config.py`, prod'da
+  `false`): SPA `GET /meta` orqali moslashadi — demo chips / passport field /
+  "Closed beta" banner prod'da yashirinadi; `COLLECT_PASSPORT=false` da API
+  passportni saqlamaydi (`_passport_to_store` guard), `users.passport_number`
+  NULLABLE migratsiyada (`m1n2o3p4q5r6`).
+- ✅ `GET /meta` (auth-free deployment facts: env, demo_mode, collect_passport,
+  support_email, app_version); `GET /terms` + `GET /privacy` (legal draft
+  sahifalar); SPA auth-note + auth-footer havolalari.
+- ✅ `/docs` va `/redoc` prod'da 404 (`APP_ENV=production`).
+- ✅ Drift alert-tarixi bounded — oxirgi 20 yozuv; Telegram `/alerts` oxirgi 10.
+- ✅ `ensure_seed_allowed()` — `DEMO_MODE=false` da `seed_demo.py` rad etiladi.
+- ✅ Infra: docker-compose `api` healthcheck (`curl /health`); `.env.example`
+  yangi flaglar + CORS prod izohi.
+- ✅ Docs: `docs/OPS_RUNBOOK.md`, `docs/E2E_CHECKLIST.md`, `SECURITY.md` §7,
+  README yangilandi.
+- ✅ E2E: `scripts/e2e_browser_test.js` — `/meta` + UI visibility + legal 200.
+- ✅ Testlar: 462 → **480 passed** (0 failed): +14 `tests/test_public_launch.py`
+  (`/meta`/legal/docs/drift/seed-guard/migratsiya), +3 static frontend `/meta`
+  DOM id'lar + JS hook'lar, +1 integration `COLLECT_PASSPORT=false` register.
+
 
 ## Faza 7 — AI Financial Copilot (6–8 hafta)
 
@@ -278,6 +301,13 @@ Audit: LLM provayder yo'q; infrastructure tayyor (services, notifications, ML).
    alert-tarixi DB, frontend E2E (Playwright/Puppeteer). To'liq Financing
    Marketplace (Faza 8) hali **emas** — bank hamkorlik + approval
    integratsiyasi talab qiladi.
-8. **Ochiq texnik bandlar** — Musharakah/Mudarabah (6.3), Ijara buyout (6.2),
+8. ✅ **Public-launch readiness (Phase 7) — BAJARILDI** (2026-08-10): demo/
+   passport flaglari + `/meta`, legal sahifalar, prod `/docs` yopiq, drift
+   alert-tarixi bounded, docker api healthcheck, `OPS_RUNBOOK` +
+   `E2E_CHECKLIST`, `SECURITY.md` §7; testlar 462 → **480 passed**.
+   Ochiq qolgan: Security Center UI,
+   SHAP barcha modellar, Musharakah/Mudarabah (6.3), Ijara buyout (6.2),
+   Shariah score omili (4.2), Marketplace (Faza 8).
+9. **Ochiq texnik bandlar** — Musharakah/Mudarabah (6.3), Ijara buyout (6.2),
    Shariah score omili rule-v2 (4.2), sukuk/purification.
 

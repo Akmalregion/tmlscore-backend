@@ -411,3 +411,20 @@ def test_users_crud_requires_admin(client):
     assert me.status_code == 200
     assert me.json()["role"] == "admin"
 
+
+# ---------------------------------------------------------------------------
+# Phase 7 — COLLECT_PASSPORT public-launch policy
+# ---------------------------------------------------------------------------
+
+
+def test_register_drops_passport_when_collection_disabled(client, monkeypatch):
+    # Phase 7 public-launch PII policy: with COLLECT_PASSPORT=false the API
+    # never stores a passport number even when the client sends one.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "COLLECT_PASSPORT", False)
+    email = _unique_email()
+    resp = client.post("/auth/register", json=_user_payload(email))
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["user"]["passport_number"] is None
+
