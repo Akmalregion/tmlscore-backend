@@ -53,11 +53,19 @@ class Settings(BaseSettings):
     # stays True so the existing closed-beta behaviour is unchanged.
     COLLECT_PASSPORT: bool = True
 
+    # Fernet key (urlsafe-base64 32-byte) for passport encryption at rest.
+    # Empty is OK in development when no ciphertext is stored. Production
+    # requires a real key (validated below). Generate with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    PII_ENCRYPTION_KEY: str = ""
+
     # --- Email verification / password reset ---
     EMAIL_VERIFY_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 60  # 1 hour
 
-    # --- Rate limiting (Redis-backed; fails open when Redis is down) ---
+    # --- Rate limiting (Redis-backed) ---
+    # Dev/test: fail-open when Redis/store errors so local work is not blocked.
+    # Production: fail-closed (HTTP 503) — see app/core/rate_limit.py.
     RATE_LIMIT_LOGIN_IP_LIMIT: int = 20
     RATE_LIMIT_LOGIN_IP_WINDOW: int = 300
     RATE_LIMIT_LOGIN_EMAIL_LIMIT: int = 5
@@ -124,6 +132,23 @@ class Settings(BaseSettings):
                     "(32+ random chars). Generate one with: "
                     'python -c "import secrets; print(secrets.token_urlsafe(64))"'
                 )
+            pii = (self.PII_ENCRYPTION_KEY or "").strip()
+            if not pii:
+                raise ValueError(
+                    "APP_ENV=production requires PII_ENCRYPTION_KEY "
+                    "(Fernet urlsafe-base64 32-byte key). Generate one with: "
+                    'python -c "from cryptography.fernet import Fernet; '
+                    'print(Fernet.generate_key().decode())"'
+                )
+            # Validate the key is a usable Fernet key without logging it.
+            try:
+                from cryptography.fernet import Fernet
+
+                Fernet(pii.encode("ascii") if isinstance(pii, str) else pii)
+            except Exception as exc:  # noqa: BLE001 - surface as settings error
+                raise ValueError(
+                    "APP_ENV=production requires a valid Fernet PII_ENCRYPTION_KEY"
+                ) from exc
         return self
 
 

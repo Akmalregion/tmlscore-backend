@@ -111,3 +111,30 @@ def test_load_model_artifact_missing_raises_clear_error():
     model = _row("ml-v1", "no/such/model.joblib")
     with pytest.raises(ModelArtifactNotFoundError, match="missing on disk"):
         load_model_artifact(model)
+
+
+def test_cleanup_loop_never_deletes_registered_versions(tmp_path):
+    """Mirror scripts/cleanup_ml_artifacts.py: registered versions are skipped.
+
+    The script iterates orphan_files from scan_artifacts and calls
+    delete_orphan_artifact — which must refuse registered versions even if a
+    caller mistakenly passes one.
+    """
+    _make_tree(tmp_path, versions=("ml-v1", "ml-v2"))
+    rows = [_row("ml-v1", str(tmp_path / "ml-v1" / ARTIFACT_FILENAME))]
+    report = scan_artifacts(tmp_path, rows)
+
+    # Only orphans appear in the delete candidate list.
+    assert {o["version"] for o in report["orphan_files"]} == {"ml-v2"}
+    assert "ml-v1" not in {o["version"] for o in report["orphan_files"]}
+
+    for orphan in report["orphan_files"]:
+        delete_orphan_artifact(tmp_path, orphan["version"], rows)
+
+    # Registered artifact survives; orphan is gone.
+    assert (tmp_path / "ml-v1" / ARTIFACT_FILENAME).is_file()
+    assert not (tmp_path / "ml-v2").exists()
+
+    # Direct attempt against the registered version is still refused.
+    with pytest.raises(RegisteredArtifactError):
+        delete_orphan_artifact(tmp_path, "ml-v1", rows)

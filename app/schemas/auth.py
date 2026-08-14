@@ -43,8 +43,8 @@ class MessageResponse(BaseModel):
 
 class RegisterResponse(BaseModel):
     user: UserRead
-    # In production this token is emailed to the user; in development it is
-    # returned directly so the verification flow works end-to-end.
+    # Development returns the token so demo/tests/e2e work without email.
+    # Production sets this to None (email delivery is still future work).
     verification_token: str | None = None
 
 

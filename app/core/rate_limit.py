@@ -1,11 +1,13 @@
-"""Redis-backed fixed-window rate limiting with a graceful fallback.
+"""Redis-backed fixed-window rate limiting with env-aware store fallback.
 
 Design notes
 ------------
 * The limiter uses a fixed-window counter keyed by ``prefix:client_ip:extra``.
-* Redis is the primary store. When Redis is unreachable the limiter FAILS OPEN
-  (logs a warning and lets the request through) so that a transient cache
-  outage never locks users out of the platform.
+* Redis is the primary store. When Redis is unreachable at check time:
+  - **development / test** — FAIL OPEN (log a warning, allow the request) so a
+    transient cache outage never locks developers out of the platform.
+  - **production** — FAIL CLOSED (HTTP 503 "Service temporarily unavailable")
+    so auth endpoints are not left unprotected when Redis is down.
 * Tests and local runs without Redis can inject ``MemoryRateLimitStore`` by
   replacing ``rate_limiter.store``.
 """
@@ -66,7 +68,7 @@ class MemoryRateLimitStore:
 
 
 class RateLimiter:
-    """Fixed-window limiter. Fails open when the backing store errors."""
+    """Fixed-window limiter. Fail-open in dev; fail-closed in production."""
 
     def __init__(self, store: RateLimitStore | None = None, enabled: bool = True) -> None:
         self.enabled = enabled
@@ -86,15 +88,35 @@ class RateLimiter:
         window: int,
         extra: str = "",
     ) -> None:
-        """Increment the counter and raise HTTP 429 when the limit is exceeded."""
+        """Increment the counter and raise HTTP 429 when the limit is exceeded.
+
+        Store errors: allow the request outside production; raise 503 in
+        production so rate-limited endpoints are not left unprotected.
+        """
         if not self.enabled:
             return
 
         key = f"rl:{prefix}:{self._client_ip(request)}:{extra}"
         try:
             count, remaining = self.store.incr_and_get(key, window)
-        except Exception:  # noqa: BLE001 - fail open on store errors
-            logger.warning("Rate-limit store unavailable; request allowed", exc_info=True)
+        except Exception:  # noqa: BLE001 - env-aware fail-open / fail-closed
+            # Import lazily so unit tests can monkeypatch settings without
+            # depending on import order of this module.
+            from app.core.config import settings
+
+            if settings.APP_ENV == "production":
+                logger.error(
+                    "Rate-limit store unavailable in production; rejecting request",
+                    exc_info=True,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Service temporarily unavailable",
+                )
+            logger.warning(
+                "Rate-limit store unavailable; request allowed",
+                exc_info=True,
+            )
             return
 
         if count > limit:

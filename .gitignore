@@ -1,4 +1,5 @@
 venv/
+.venv/
 .env
 __pycache__/
 *.pyc
@@ -9,7 +10,8 @@ __pycache__/
 .coverage
 htmlcov/
 uploads/
-ml_artifacts/
+ml_artifacts/*
+!ml_artifacts/.gitkeep
 logs/
 *.log
 .DS_Store

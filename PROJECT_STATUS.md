@@ -8,6 +8,7 @@
 > Phase 5 (Governance workflow — status machine + audit trail) yakuni bilan yangilangan. Sana: 2026-08-09.
 > Phase 6 (Closed beta polish — banner/disclaimers, onboarding, empty-states, `/stats`, docs) yakuni bilan yangilangan. Sana: 2026-08-10.
 > Phase 7 (Public-launch readiness — demo/passport flags, `/meta`, legal pages, prod `/docs` off) yakuni bilan yangilangan. Sana: 2026-08-10.
+> Security hardening (prod token omission, rate-limit fail-closed, passport encryption at rest, docs drift) — 2026-08-13.
 > Asos: faqat repozitoriyadagi real kod, migratsiyalar, jonli DB va test natijalari.
 > Har bir holat kodga tekshirilib qo'yilgan — rejadagi taxminlar emas.
 
@@ -43,7 +44,7 @@ Faqat repozitoriyada tasdiqlangan texnologiyalar:
 | Til | Python | 3.13 (requires-python >=3.13) | `venv` — CPython 3.13 |
 | Web framework | FastAPI | 0.138.2 | + uvicorn 0.49.0 |
 | Validation | Pydantic / pydantic-settings | 2.13.4 / 2.14.2 | `app/core/config.py` |
-| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | 14 migratsiya, head da (`m1n2o3p4q5r6` — passport NULLABLE) |
+| ORM / migratsiya | SQLAlchemy / Alembic | 2.0.51 / 1.18.5 | head: `n2o3p4q5r6s7` (passport NULLABLE + widened for encryption; prior `m1n2o3p4q5r6`) |
 | DB | PostgreSQL | 16 (Docker) | Jonli: localhost:5432/tmlscore |
 | Cache/rate-limit | Redis | 7 (Docker) | Jonli: ishlayapti (PING OK) |
 | Auth | python-jose + pwdlib | 3.5.0 / 0.3.0 | JWT HS256 + Argon2 |
@@ -87,8 +88,9 @@ ML bashorat) bir-biriga ulangan.
 
 ## 4. Database Status
 
-18 ta amaliy jadval + `alembic_version`. Jonli DB tekshirildi — barcha jadvallar
-mavjud va migratsiya `j2k3l4m5n6o7` (head) da.
+18 ta amaliy jadval + `alembic_version`. Migratsiya head: `n2o3p4q5r6s7`
+(passport column widened for Fernet; previous public-launch head was
+`m1n2o3p4q5r6` — passport NULLABLE).
 
 | Jadval | Maqsad | Muhim maydonlar | Status |
 |---|---|---|---|
@@ -141,11 +143,13 @@ login, verify-email, forgot/reset, health, static bundan mustasno). Admin-only:
 - Exports: transactions.csv, score-history.csv, report.html (BOM'li CSV, PDF)
 - ML: train (admin), models list/get (admin), predict, predictions, drift (admin)
 
-**Eskirgan matn:** `app/static/index.html:742` — "CSV import: `POST
-/transactions/csv/import`" noto'g'ri (real: `POST /imports/csv`).
+**Eskirgan matn:** ~~`index.html` CSV import manzili (`POST /transactions/csv/import`)~~
+— Faza 1 da tozalandi (real: `POST /imports/csv`).
 
-**Bo'shliqlar:** `loans` CRUD yo'q; `audit_logs` uchun ko'rish API si yo'q; CSV
-import uchun frontend tugma/forma yo'q (faqat `/docs` orqali).
+**Bo'shliqlar:** `loans` CRUD yo'q (PATH A); Security Center **SPA UI**
+(sessions/audit-log ekranlari) hali yo'q — lekin sessions/audit **API** +
+`tests/integration/test_security_center.py` mavjud. CSV import frontend UI
+Faza 1 da qo'shilgan.
 
 ## 6. Authentication & Security
 
@@ -157,21 +161,24 @@ import uchun frontend tugma/forma yo'q (faqat `/docs` orqali).
 | RBAC | ✅ | `require_roles("admin")`, role user/admin |
 | Email verification | ✅ | Service token + verify-email endpoint |
 | Password reset | ✅ | Token, barcha sessiyalarni revoke qiladi |
-| Rate limiting | ✅ | Redis fixed-window; login IP/email, register, forgot; fails open |
+| Rate limiting | ✅ | Redis fixed-window; login IP/email, register, forgot; fail-open (dev) / fail-closed 503 (prod) |
 | Audit log | ✅ | register/login/refresh/logout/password + IP/UA |
 | CORS | ✅ | Faqat `CORS_ORIGINS` originlar |
 | Upload xavfsizligi | ✅ | Avatar (JPEG/PNG/WebP, size-limit), CSV fayl tekshiruvi |
 | `.env` xavfsizligi | ✅ | `.env` `.gitignore`'da |
 | PAN xavfsizligi | ✅ | Faqat last4/masked saqlanadi |
 
-**Xavf/cheklovlar (hujjatlashtirilgan, hozircha o'zgartirilmaydi):**
-- `forgot-password` reset-tokeni javobda qaytariladi (dev qulayligi; production
-  uchun real email kerak).
-- `register` javobida verification-token qaytariladi (email jo'natilmaydi).
-- Rate limit "fails open" — Redis tushsa so'rov o'tkazib yuboriladi (ataylab).
+**Xavf/cheklovlar:**
+- `forgot-password` / `register` service tokenlari **faqat development**da
+  JSON da qaytariladi; `APP_ENV=production` da o'tkazib yuboriladi (email
+  delivery hali kelajak ishi).
+- Rate limit: production da Redis/store xatosida **fail-closed** (HTTP 503);
+  dev/test da fail-open (ataylab).
 - Non-auth endpointlar uchun rate limit yo'q.
-- Passport_number, birth_date, phone PII hisoblanadi; GDPR/privasiya siyosati
-  hujjati yo'q.
+- Passport at-rest encryption (`PII_ENCRYPTION_KEY` / `enc:v1:`) — unique index
+  ciphertext bo'yicha; deterministic lookup follow-up. `COLLECT_PASSPORT=false`
+  prod default.
+- birth_date, phone PII; GDPR/privasiya siyosati hujjati draft (`/privacy`).
 
 ## 7. ML / Scoring Status
 
@@ -221,14 +228,14 @@ Real default/repayment ma'lumotlari yo'q — hamma label surrogate. Kutilgan hol
 | Cash flow | ✅ IMPLEMENTED | dashboard summary/monthly/categories |
 | Moliyaviy salomatlik | ✅ IMPLEMENTED | karta health score (0–100) + score factorlar |
 | Kredit risk | ✅ IMPLEMENTED | rule engine + ML surrogate + risk_level |
-| CSV import | ✅ backend / ⚠️ UI yo'q | dedup, template, tarix |
+| CSV import | ✅ IMPLEMENTED | backend + Faza 1 frontend UI (upload/tarix/shablon) |
 | SMS parsing | ✅ IMPLEMENTED | Uzcard/Humo/Click/Payme, preview+parse |
 | Byudjet + alertlar | ✅ IMPLEMENTED | oylik progress, 80% threshold, dedup alertlar |
 | Approval Odds (loans) | ✅ IMPLEMENTED | 4 omil: score, DTI, income, data depth |
 | Eksport | ✅ IMPLEMENTED | CSV (BOM) + HTML report (print/PDF) |
-| Net worth balansi | ❌ MISSING | Roadmap P2 #13 — kodda yo'q |
-| Kredit kalkulyator | ❌ MISSING | Roadmap P2 #12 — kodda yo'q |
-| Loans CRUD | ❌ MISSING | `loans` jadvali bor, API yo'q |
+| Net worth balansi | ✅ IMPLEMENTED | `GET /net-worth` + dashboard (Faza 1) |
+| Kredit kalkulyator | ❌ MISSING | Roadmap 1.4 — kodda yo'q |
+| Loans CRUD | ❌ MISSING (PATH A) | `loans` jadvali bor, conventional CRUD ochilmaydi |
 
 ## 9. Islamic Finance Status
 
@@ -281,20 +288,22 @@ recommendations, ml, profile + auth view.
 - ✅ Ulangan: auth, profil, skor, tranzaksiyalar, kartalar, byudjet, qarzlar,
   jamg'arma, SMS, zakat, tavsiyalar, ML (predict), notification, eksport, loans,
   islamic (shariah-status, catalog, quotes, contracts)
-- ⚠️ UI si yo'q: CSV import, import tarixi, ML train/model registry/drift
-  (admin), audit-log, sessions/devices (Security Center)
+- ⚠️ UI si yo'q: ML train/model registry/drift (admin), Security Center SPA
+  (sessions/audit-log ekranlari) — API + integration testlar bor
+- ✅ CSV import + import tarixi UI — Faza 1 da qo'shilgan
 
-**Frontend nuqsonlari:**
-- `app.js:1822/1824` — `async function loadSMS() {}` ikki marta bo'sh funksiya
-  (SMS view avtomatik yuklamaydi; `previewSMS`/`parseSMS` tugmalar orqali ishlaydi)
-- `app.js:1533` — takrorlangan section sharhi
-- `index.html:742` — eskirgan CSV import manzili matni
+**Frontend nuqsonlari (tarixiy — Faza 1 da yopilgan):**
+- ~~`loadSMS` duplikati~~ — birlashtirildi (Faza 1)
+- ~~eskirgan CSV import manzili matni~~ — tozalandi (Faza 1)
 
 ## 11. Testing Status
 
 Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 
 - **Total: 480** | **Passed: 480** | **Failed: 0** | **Skipped: 0** | **Errors: 0**
+  (Phase 7, 2026-08-10, jonli PG). Security-hardening (2026-08-13) qo'shimcha
+  unit testlar: token omission, rate-limit fail-closed, PII Fernet, ML cleanup
+  loop — unit (integration'siz) **364 passed / 2 skipped**.
 - Vaqt: ~750 soniya (0:12:29) — Phase 7 (Public-launch readiness) yakuni, 2026-08-10
 - 22 unit test fayli + 11 integration test fayli
 - Qamrov: auth flow, jwt, security, credit score engine, score breakdown,
@@ -331,7 +340,7 @@ Haqiqiy ishga tushirilgan natija (`venv\Scripts\python.exe -m pytest`):
 | ~~HIGH~~ ✅ | `loans` jadvali dormant — **PATH A qarori** (Faza 1): CRUD o'rniga faqat financing-readiness; halal mahsulotlar (Murabaha/Ijara) keyingi fazalarda |
 | ~~HIGH~~ ✅ | README yangilandi (Faza 1): budgets/loans/exports/debts/savings/sms/zakat/net-worth endpointlari, test soni 299, Docker 3.13-slim |
 | ~~MEDIUM~~ ✅ | CSV import frontend UI qo'shildi (Faza 1): file-input + natija/tarix paneli + shablon |
-| **MEDIUM** | `ml_artifacts/` da 3 artifact, registry'da 1 yozuv — 2 orphan fayl (Faza 1.5 rejasi) |
+| **MEDIUM** | Orphan ML artifacts: ops `python scripts/cleanup_ml_artifacts.py` (dry-run) keyin `--delete`; `ml_artifacts/` gitignore'da (faqat `.gitkeep`) |
 | **MEDIUM** | Telegram bot TODO: `/stats` bajarildi (Phase 6, real DB count'lar); `drift.py` alert tarixi DB dan — hali ochiq |
 | ~~LOW~~ ✅ | `loadSMS` duplikati va eskirgan CSV matni tozalandi (Faza 1) |
 | **LOW** | Pydantic `model_*` warninglari, joblib/numpy deprecation (cosmetic) |
@@ -421,7 +430,7 @@ Faza 1 — **STABILITY + LOANS DECISION + DOCS + CSV UI** — yakunlandi.
 **Remaining risks (Faza 1 yakunida):**
 1. `loans` jadvali hali ham "eski riba modeli" — hech qanday kredit mahsulot
    yo'q; strategik yo'nalish (halal) uchun bosim oshmoqda → Faza 4–5 rejada.
-2. Passport PII ochiq matnda (faqat policy) — encryption keyingi fazalarda.
+2. ~~Passport PII ochiq matnda~~ — Fernet at-rest encryption + `PII_ENCRYPTION_KEY` (prod majburiy); uniqueness follow-up.
 3. ML orphan-artifacts va Telegram bot `drift.py` alert-tarixi TODO'lari ochiq (MEDIUM).
 4. Frontend E2E brauzer testi (Playwright/Puppeteer) hali avtomatlashtirilmagan.
 

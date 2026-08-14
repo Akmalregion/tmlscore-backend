@@ -24,8 +24,10 @@ class User(Base):
     # never stores a passport number, so the column is nullable. Dev/demo keeps
     # populating it. Multiple NULLs are allowed in PostgreSQL/SQLite unique
     # indexes, so the unique constraint stays safe for passport-less users.
+    # Width is 512 so Fernet ciphertext (enc:v1:...) fits; plaintext inputs
+    # remain <= 20 chars at the schema layer.
     passport_number: Mapped[str | None] = mapped_column(
-        String(20), unique=True, index=True, nullable=True
+        String(512), unique=True, index=True, nullable=True
     )
     monthly_income: Mapped[int] = mapped_column(BigInteger)
     employment_status: Mapped[str] = mapped_column(String(50))
