@@ -48,6 +48,17 @@ from app.services.user_service import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _service_token_for_response(token: str) -> str | None:
+    """Expose one-time service tokens only outside production.
+
+    Production must deliver verification / reset tokens by email (future work)
+    and must never return them in the JSON body.
+    """
+    if settings.APP_ENV == "production":
+        return None
+    return token
+
+
 @router.post(
     "/register",
     response_model=RegisterResponse,
@@ -84,7 +95,7 @@ def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
 
     return RegisterResponse(
         user=UserRead.model_validate(db_user),
-        verification_token=verification_token,
+        verification_token=_service_token_for_response(verification_token),
     )
 
 
@@ -307,8 +318,9 @@ def forgot_password(
 ):
     """Generate a password-reset token for the given email address.
 
-    The reset token is returned in the response in development; production
-    deployments should replace this with real email delivery.
+    Development returns ``detail.reset_token`` so demo/tests/e2e work without
+    email. Production omits the token entirely — real email delivery is still
+    future work.
     """
     rate_limiter.check(
         request,
@@ -333,9 +345,10 @@ def forgot_password(
     )
     record_audit(db, "forgot_password", user_id=user.id, request=request)
 
+    exposed = _service_token_for_response(reset_token)
     return MessageResponse(
         message="If this email is registered, a reset link has been sent",
-        detail={"reset_token": reset_token},
+        detail={"reset_token": exposed} if exposed else None,
     )
 
 

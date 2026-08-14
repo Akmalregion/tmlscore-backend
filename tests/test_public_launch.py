@@ -196,3 +196,76 @@ def test_migration_allow_null_passport_exists_and_makes_column_nullable():
     assert "passport_number" in text
     assert "nullable=True" in text
     assert "revision: str = 'm1n2o3p4q5r6'" in text
+
+
+# ---------------------------------------------------------------------------
+# Auth service tokens omitted in production (no email delivery yet)
+# ---------------------------------------------------------------------------
+
+
+def test_service_token_helper_omits_in_production(monkeypatch):
+    from app.auth.router import _service_token_for_response
+
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    assert _service_token_for_response("tok-dev") == "tok-dev"
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    assert _service_token_for_response("tok-prod") is None
+
+
+def test_register_response_schema_allows_null_verification_token():
+    from app.schemas.auth import RegisterResponse
+    from app.schemas.user import UserRead
+    from datetime import date
+
+    user = UserRead(
+        id=1,
+        first_name="A",
+        last_name="B",
+        email="a@b.co",
+        phone="+998901234567",
+        birth_date=date(1990, 1, 1),
+        passport_number=None,
+        monthly_income=0,
+        employment_status="employed",
+    )
+    body = RegisterResponse(user=user, verification_token=None)
+    dumped = body.model_dump()
+    assert dumped["verification_token"] is None
+
+
+
+def test_user_read_decrypts_stored_passport(monkeypatch):
+    from cryptography.fernet import Fernet
+
+    from app.core.pii import encrypt_optional
+    from app.schemas.user import UserRead
+    from datetime import date
+
+    key = Fernet.generate_key().decode()
+    monkeypatch.setattr(settings, "PII_ENCRYPTION_KEY", key)
+    cipher = encrypt_optional("AA1234567", key=key)
+    user = UserRead(
+        id=1,
+        first_name="A",
+        last_name="B",
+        email="a@b.co",
+        phone="+998901234567",
+        birth_date=date(1990, 1, 1),
+        passport_number=cipher,
+        monthly_income=0,
+        employment_status="employed",
+    )
+    assert user.passport_number == "AA1234567"
+
+
+def test_migration_widen_passport_for_encryption_exists():
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    version_dir = os.path.join(repo_root, "alembic", "versions")
+    candidates = glob.glob(os.path.join(version_dir, "n2o3p4q5r6s7*.py"))
+    assert candidates, "migration n2o3p4q5r6s7 not found"
+    text = open(candidates[0], encoding="utf-8").read()
+    assert "passport_number" in text
+    assert "512" in text
+    assert "revision: str = 'n2o3p4q5r6s7'" in text
+    assert "down_revision" in text and "m1n2o3p4q5r6" in text

@@ -80,7 +80,7 @@ Maqsad: mavjud ishni yakunlash va hujjatlar/UI bo'shliqlarini yopish.
 |---|---|---|---|
 | 1.1 | **Loans CRUD** (Mening kreditlarim) | ✅ CLOSED (PATH A) | Conventional kredit CRUD ochilmaydi; eligibility readiness sifatida saqlanadi; halal mahsulotlar Faza 5 da |
 | 1.2 | **Net worth balansi** (aktiv − passiv) | ✅ DONE (2026-08-08) | `GET /net-worth` + dashboard stat; aktiv = balans + jamg'arma, passiv = qarzlar; 8 ta test |
-| 1.3 | **Security Center** (yengil hardening) | 🟡 PARTIAL | ✅ SECRET_KEY production guard + security headers + `docs/SECURITY.md`; ❌ sessions/devices UI, audit-log UI hali yo'q |
+| 1.3 | **Security Center** (yengil hardening) | 🟡 PARTIAL | ✅ SECRET_KEY + PII encryption + headers + `docs/SECURITY.md`; ✅ sessions/audit **API** + `tests/integration/test_security_center.py`; ❌ SPA sessions/audit-log UI hali yo'q |
 | 1.4 | **Kredit kalkulyator + ta'lim** | 🔴 OPEN | oylilik to'lov, ball darajalari tushuntiruvi |
 | 1.5 | Credit Builder yo'l xaritasi | 🔴 OPEN | recommendation/forecast API bor |
 

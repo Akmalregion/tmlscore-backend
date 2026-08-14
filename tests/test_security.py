@@ -1,6 +1,7 @@
 """Security hardening tests: production SECRET_KEY rejection and response headers."""
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -44,8 +45,14 @@ def test_production_rejects_short_secret():
 
 
 def test_production_accepts_long_random_secret():
-    settings = Settings(APP_ENV="production", SECRET_KEY="x" * 64)
+    pii_key = Fernet.generate_key().decode()
+    settings = Settings(
+        APP_ENV="production",
+        SECRET_KEY="x" * 64,
+        PII_ENCRYPTION_KEY=pii_key,
+    )
     assert settings.SECRET_KEY == "x" * 64
+    assert settings.PII_ENCRYPTION_KEY == pii_key
 
 
 def test_development_allows_default_secret():
@@ -82,3 +89,37 @@ def test_hsts_sent_in_production(monkeypatch):
         == "max-age=31536000; includeSubDomains"
     )
 
+
+
+# --- Production must not leak service tokens in JSON ---
+
+
+def test_forgot_password_detail_omitted_shape_in_production(monkeypatch):
+    """Mirror forgot-password response shaping without hitting the database."""
+    from app.auth.router import _service_token_for_response
+    from app.core.config import settings
+    from app.schemas.auth import MessageResponse
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    exposed = _service_token_for_response("reset-secret-token")
+    body = MessageResponse(
+        message="If this email is registered, a reset link has been sent",
+        detail={"reset_token": exposed} if exposed else None,
+    )
+    dumped = body.model_dump()
+    assert dumped["detail"] is None
+    assert "reset_token" not in (dumped.get("detail") or {})
+
+
+def test_forgot_password_detail_present_in_development(monkeypatch):
+    from app.auth.router import _service_token_for_response
+    from app.core.config import settings
+    from app.schemas.auth import MessageResponse
+
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    exposed = _service_token_for_response("reset-secret-token")
+    body = MessageResponse(
+        message="If this email is registered, a reset link has been sent",
+        detail={"reset_token": exposed} if exposed else None,
+    )
+    assert body.detail == {"reset_token": "reset-secret-token"}

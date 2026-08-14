@@ -21,12 +21,20 @@
 
 ## 2. PII handling (policy)
 
-- `users.passport_number` is **PII**: it is stored plaintext today. **This phase does
-  NOT encrypt it** — that is a deliberate policy decision (encryption-at-rest is a
-  Phase 2+ item). The constraint for now:
-  - The passport column is unique-indexed and is only surfaced via the
+- `users.passport_number` is **PII**. New values are encrypted at rest with
+  Fernet (`PII_ENCRYPTION_KEY`, prefix `enc:v1:`) via `app/core/pii.py` when a
+  key is configured. Legacy plaintext rows remain readable and are re-encrypted
+  on the next write (or via `scripts/encrypt_passports.py --apply`).
+  - Production **requires** `PII_ENCRYPTION_KEY` (validated like `SECRET_KEY`).
+  - The column is unique-indexed and is only surfaced (decrypted) via the
     authenticated owner (`/users/me`) and admin user management endpoints.
   - It must never be logged, exported, or included in analytics/report payloads.
+  - **Uniqueness limitation:** Fernet is non-deterministic, so the unique index
+    uniqueness is per ciphertext, not per identity. Duplicate-passport checks
+    still match leftover plaintext; encrypted duplicates may not collide.
+    Deterministic encryption / HMAC-indexed lookup is a follow-up. Login is
+    email-based. With `COLLECT_PASSPORT=false` (production default) new
+    passports are not stored at all.
 - Cards: only `last4` + optional masked number are stored — **full PANs never touch
   the system**.
 - Audit logs capture IP and User-Agent for auth events; treat them as PII too.
@@ -52,22 +60,29 @@ bind TLS directly unless required.
 - **Ownership scoping everywhere**: every module (transactions, cards, budgets,
   debts, savings, imports, net worth, loans eligibility) reads/writes only rows of
   the authenticated user.
-- Rate limiting (Redis fixed window) on login/register/forgot-password; fails open
-  when Redis is down.
+- Rate limiting (Redis fixed window) on login/register/forgot-password:
+  **fail-open** outside production when Redis/store errors; **fail-closed**
+  (HTTP 503 "Service temporarily unavailable") when `APP_ENV=production`.
+- Auth service tokens (`verification_token` on register, `reset_token` on
+  forgot-password) are returned in JSON **only outside production** so
+  demo/tests/e2e keep working. Production omits them — email delivery is still
+  future work.
 
 ## 5. Production checklist
 
 1. `APP_ENV=production` and a **real** `SECRET_KEY` (32+ chars) — the app refuses to
    start otherwise.
-2. `DEBUG=false`, `DB_ECHO=false`.
-3. HTTPS only (reverse proxy) with HSTS; renew the TLS certificate.
-4. PostgreSQL and Redis reachable only from the app network; use the Docker compose
+2. A real **`PII_ENCRYPTION_KEY`** (Fernet urlsafe-base64) — required in production
+   even when `COLLECT_PASSPORT=false` (legacy rows may still need decrypt).
+3. `DEBUG=false`, `DB_ECHO=false`.
+4. HTTPS only (reverse proxy) with HSTS; renew the TLS certificate.
+5. PostgreSQL and Redis reachable only from the app network; use the Docker compose
    stack (migrations auto-run on startup).
-5. `CORS_ORIGINS` set to the real frontend origin(s); never `*`.
-6. Uploads are size- and extension-restricted (`MAX_UPLOAD_SIZE_MB`, CSV only for
+6. `CORS_ORIGINS` set to the real frontend origin(s); never `*`.
+7. Uploads are size- and extension-restricted (`MAX_UPLOAD_SIZE_MB`, CSV only for
    imports); files are served from a dedicated `/uploads` mount.
-7. Run the full test suite before deploy (currently 450+ passing).
-8. Review `docs/SECURITY.md` and the audit findings in `PROJECT_STATUS.md`
+8. Run the full test suite before deploy (currently 480+ passing).
+9. Review `docs/SECURITY.md` and the audit findings in `PROJECT_STATUS.md`
    (Technical Debt section) before each release.
 
 ## 6. Closed beta (Phase 6)
@@ -75,20 +90,22 @@ bind TLS directly unless required.
 This section documents the posture for the **limited closed beta** phase —
 friends/invited users, not a public launch.
 
-- **Passport numbers are NOT encrypted yet.** `users.passport_number` stays
-  plaintext (deliberate decision; encryption-at-rest is a future migration).
-  Constraints during beta:
+- **Passport numbers are encrypted at rest** when `PII_ENCRYPTION_KEY` is set
+  (required in production). Prefer `COLLECT_PASSPORT=false` for beta batches
+  that should not collect KYC. Constraints:
   - Limit real KYC data: invite only trusted users and tell them not to enter
     real passport data unless required.
   - Passport values must never be logged, exported, or included in report /
-    analytics payloads (they surface only via the owner `/users/me` and
-    admin user management).
-- **Auth rate limits are active** (Redis fixed window, fails open when Redis
-  is down): login per-IP 20/5min, login per-email 5/5min, register 5/hour,
-  forgot-password 5/15min. Verify they stay active before each beta batch.
-- **Security Center** (sessions list, logout-all, change password, audit
-  history) is the self-service incident tool for beta users — covered by
-  `tests/integration/test_security_center.py`.
+    analytics payloads (they surface decrypted only via the owner `/users/me`
+    and admin user management).
+- **Auth rate limits are active** (Redis fixed window; fail-open outside
+  production, fail-closed HTTP 503 in production when Redis is down): login
+  per-IP 20/5min, login per-email 5/5min, register 5/hour, forgot-password
+  5/15min. Verify they stay active before each beta batch.
+- **Security Center API** (sessions list, logout-all, change password, audit
+  history) is covered by `tests/integration/test_security_center.py`. The SPA
+  Security Center UI (sessions/audit-log screens) is still open on the
+  roadmap — do not claim a dedicated UI exists until it ships.
 - **Beta banner + disclaimers**: the SPA shows a dismissible “Closed beta”
   banner and per-view disclaimers stating that scores are not a licensed
   bureau score, `approved_sim` is a simulation, and Islamic calculators are
@@ -107,8 +124,14 @@ Posture for the **open public launch** (v1).
   passport data: the register UI stops asking for it and the API guard
   (`_passport_to_store` in `app/crud/user.py`) drops any passport value on
   create/update/patch. The column stays `NULLABLE` (migration
-  `m1n2o3p4q5r6`), so pre-existing rows are preserved; values are surfaced only
-  to the owner (`/users/me`) and admins, and must never be logged or exported.
+  `m1n2o3p4q5r6`) and is wide enough for Fernet ciphertext (migration
+  `n2o3p4q5r6s7`). Pre-existing rows are preserved; when a key is configured
+  they are encrypted at rest and decrypted only for the owner (`/users/me`)
+  and admins, and must never be logged or exported.
+- **Service tokens never leave the server in production.** `POST /auth/register`
+  returns `verification_token=null` and `POST /auth/forgot-password` omits
+  `detail.reset_token` when `APP_ENV=production`. Development still returns
+  them for demo/tests/e2e. Email delivery remains future work.
 - **`DEMO_MODE=false` (production default).** Demo chips are hidden on the
   login screen and `scripts/seed_demo.py` refuses to run via
   `ensure_seed_allowed()`. The SPA learns the live flags from the auth-free

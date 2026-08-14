@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.security import hash_password
 from app.core.config import settings
+from app.core.pii import decrypt_optional, encrypt_optional
 from app.models.user import User
 from app.schemas.user import UserCreate, UserUpdate
 
@@ -32,9 +33,16 @@ def get_user_by_email_or_passport(
     collect passports). A None passport must never widen the match to a
     ``passport_number IS NULL`` scan — that would let one registration claim
     every passport-less user, so the clause is simply skipped.
+
+    Duplicate checks compare the provided plaintext against stored values.
+    Legacy plaintext rows still collide; Fernet ciphertext is non-deterministic
+    so encrypted duplicates may not be detected (acceptable while
+    ``COLLECT_PASSPORT=false`` in production). Login is email-based.
     """
     conditions = [User.email == email]
     if passport_number:
+        # Match leftover plaintext rows. Encrypted rows cannot be looked up by
+        # re-encrypting (non-deterministic Fernet) — see docs/SECURITY.md.
         conditions.append(User.passport_number == passport_number)
     query = db.query(User).filter(or_(*conditions))
     if exclude_user_id is not None:
@@ -48,16 +56,23 @@ def _passport_to_store(passport_number: str | None) -> str | None:
     Phase 7 public-launch policy is \"do not collect real passport data\".
     When ``settings.COLLECT_PASSPORT`` is False, any provided value is
     discarded instead of stored (never store PII we promise not to collect).
+    When collection is on, values are encrypted at rest when
+    ``PII_ENCRYPTION_KEY`` is configured (required in production).
     """
     if not settings.COLLECT_PASSPORT:
         return None
-    return passport_number or None
+    return encrypt_optional(passport_number or None)
+
+
+def _passport_from_store(stored: str | None) -> str | None:
+    """Decrypt a stored passport for API responses (legacy plaintext passthrough)."""
+    return decrypt_optional(stored)
 
 
 def create_user(db: Session, user: UserCreate):
     data = user.model_dump(exclude={"password"})
     data["hashed_password"] = hash_password(user.password)
-    # Phase 7: never store a passport we promised not to collect.
+    # Phase 7: never store a passport we promised not to collect; else encrypt.
     data["passport_number"] = _passport_to_store(data.get("passport_number"))
 
     db_user = User(**data)
@@ -96,9 +111,9 @@ def patch_user(db: Session, user_id: int, user: UserUpdate):
         return None
 
     for key, value in user.model_dump(exclude_unset=True).items():
-        if key == "passport_number" and not settings.COLLECT_PASSPORT:
-            # Phase 7: passport edits are dropped while collection is disabled.
-            value = None
+        if key == "passport_number":
+            # Drop while collection is off; otherwise encrypt at rest.
+            value = _passport_to_store(value)
         setattr(db_user, key, value)
 
     db.commit()

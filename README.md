@@ -39,8 +39,12 @@ AI-powered financial intelligence and credit scoring platform.
   - **Refresh tokens** stored as SHA-256 hashes only, 30-day expiry
   - **RBAC** — `require_roles("admin")` dependency + `/auth/admin/users` demo
   - **Audit log** — register/login/refresh/logout/password events with IP & UA
-  - **Rate limiting** — Redis fixed-window limiter (per-IP and per-email),
-    fails open when Redis is down
+  - **Rate limiting** — Redis fixed-window limiter (per-IP and per-email);
+    fail-open outside production, **fail-closed HTTP 503** in production when
+    Redis/store errors
+  - **Service tokens** — register `verification_token` and forgot-password
+    `reset_token` are returned in JSON only in development; production omits
+    them (email delivery is future work)
 - **User module** ✅
   - `GET/PATCH/DELETE /users/me` — read, update and deactivate your own profile
   - `POST /users/me/change-password` — verifies the current password, sets the
@@ -174,6 +178,9 @@ AI-powered financial intelligence and credit scoring platform.
   - `DEMO_MODE` / `COLLECT_PASSPORT` flags drive the SPA: demo chips and the
     passport field are hidden when the flag is off; the API **drops** any
     passport value when `COLLECT_PASSPORT=false` (see `docs/SECURITY.md` §7)
+  - Passport values that *are* stored are **encrypted at rest** with Fernet
+    (`PII_ENCRYPTION_KEY`, required in production); legacy plaintext is still
+    readable and can be rewritten via `scripts/encrypt_passports.py`
   - `GET /terms` / `GET /privacy` — public legal pages (draft until legal review)
   - Swagger `/docs` + `/redoc` are **disabled in production**
   - **Bounded drift alert history** — latest 20 records kept; Telegram
@@ -284,11 +291,14 @@ API: `http://localhost:8000` · Docs: `http://localhost:8000/docs`.
 pytest tests -v
 ```
 
-Full suite: **480 passed / 0 failed / 0 errors** (includes live PostgreSQL
-integration tests; ~13 min). Static frontend tests cover the closed-beta
-banner/onboarding DOM hooks and the Phase 7 `/meta` visibility wiring;
-`tests/test_seed_demo.py` guards the demo seed against future-dated
-transactions; `tests/test_public_launch.py` pins the public-launch surface.
+Full suite baseline: **480 passed** (Phase 7, includes live PostgreSQL
+integration tests; ~13 min). Security-hardening adds focused unit tests for
+production token omission, rate-limit fail-closed, and passport Fernet
+helpers (`tests/test_pii.py`, `tests/test_rate_limit_failover.py`, extensions
+to `test_security.py` / `test_public_launch.py` / `test_ml_artifacts.py`).
+Static frontend tests cover the closed-beta banner/onboarding DOM hooks and
+the Phase 7 `/meta` visibility wiring; `tests/test_seed_demo.py` guards the
+demo seed against future-dated transactions.
 
 ## 📡 Monitoring (light)
 
@@ -427,6 +437,10 @@ transactions; `tests/test_public_launch.py` pins the public-launch surface.
 | GET    | `/ml/artifacts`              | Registry vs on-disk artifact drift report (orphan/missing files) — **admin** (Phase 2) |
 | DELETE | `/ml/artifacts/{version}`    | Delete an *orphan* artifact version (registered versions are protected) — **admin** (Phase 2) |
 
+Ops: dry-run orphans with `python scripts/cleanup_ml_artifacts.py`, then
+`--delete`. The `ml_artifacts/` directory is gitignored (only `.gitkeep` is
+tracked); never commit model binaries.
+
 Interactive docs are available at `http://localhost:8000/docs`.
 
 ## Status
@@ -520,7 +534,9 @@ scripts added, Docker image pinned to the tested Python 3.13 runtime.
   field and the "Closed beta" banner are hidden in production.
 - **PII policy** — `COLLECT_PASSPORT=false` means the API never stores a
   passport even if the client sends one (`_passport_to_store` guard) and
-  `users.passport_number` is nullable (migration `m1n2o3p4q5r6`).
+  `users.passport_number` is nullable (migration `m1n2o3p4q5r6`). When
+  collection is on (or legacy rows exist), values are Fernet-encrypted at
+  rest (`PII_ENCRYPTION_KEY`, migration `n2o3p4q5r6s7` widens the column).
 - **Legal pages** — draft `GET /terms` + `GET /privacy` with auth-footer
   links + support email; `/docs` and `/redoc` return 404 in production.
 - **Drift + seed safety** — bounded drift alert history (last 20, Telegram
@@ -533,5 +549,11 @@ scripts added, Docker image pinned to the tested Python 3.13 runtime.
 - **Tests** — 462 → **480 passed** (+14 `tests/test_public_launch.py`, +3
   static frontend `/meta` hooks, +1 integration `COLLECT_PASSPORT=false`).
 
+### Security hardening (2026-08-13)
 
+- Production omits auth service tokens from JSON (register / forgot-password).
+- Rate limiter fail-closed (HTTP 503) when Redis/store errors in production.
+- Passport encryption at rest (`app/core/pii.py`, `PII_ENCRYPTION_KEY`).
+- `ml_artifacts/` gitignored with `.gitkeep`; cleanup script documented for ops.
+- Docs drift fixed in `PROJECT_STATUS.md` / `docs/SECURITY.md`.
 

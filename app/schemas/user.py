@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.pii import decrypt_optional
 
 # Shared email regex used across user and auth schemas.
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -55,3 +57,9 @@ class UserRead(UserBase):
     updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("passport_number", mode="before")
+    @classmethod
+    def _decrypt_passport_for_api(cls, value: str | None) -> str | None:
+        """Decrypt at-rest ciphertext (or pass through legacy plaintext)."""
+        return decrypt_optional(value)
